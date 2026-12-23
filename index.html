@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Horology — Phase II: Twin Polariscope Nodes</title>
+  <title>Horology — Phase III: Stress Line Discovery</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -17,15 +17,16 @@
           <span class="phase-tag" id="phase-tag">PHASE II</span>
           <div class="phase-switcher" role="tablist" aria-label="Select phase">
             <button id="btn-phase-1" class="phase-pill" type="button" role="tab" aria-selected="false" title="Play Phase I: Filter Introduction">I</button>
-            <button id="btn-phase-2" class="phase-pill is-active" type="button" role="tab" aria-selected="true" title="Play Phase II: Twin Polariscope Nodes">II</button>
+            <button id="btn-phase-2" class="phase-pill" type="button" role="tab" aria-selected="false" title="Play Phase II: Twin Polariscope Nodes">II</button>
+            <button id="btn-phase-3" class="phase-pill is-active" type="button" role="tab" aria-selected="true" title="Play Phase III: Stress Line Discovery">III</button>
           </div>
         </div>
-        <h1 class="phase-title" id="phase-title">Twin Polariscope Nodes</h1>
+        <h1 class="phase-title" id="phase-title">Stress Line Discovery</h1>
       </div>
 
       <div class="objective-banner" id="objective-banner" aria-live="polite">
         <span class="status-dot" id="status-dot"></span>
-        <span id="objective-text">Align both polariscope nodes (A &amp; B) to activate the sapphire bridge and unlock the exit.</span>
+        <span id="objective-text">Cross both filters (90°), then sweep to reveal and lock all 3 hidden stress lines.</span>
       </div>
 
       <div class="hud-actions">
@@ -47,8 +48,8 @@
       </div>
     </header>
 
-    <!-- Phase I Bottom Brass Instrument Deck -->
-    <footer class="hud-bottom hidden" id="hud-phase-1">
+    <!-- Phase I & III Bottom Brass Instrument Deck -->
+    <footer class="hud-bottom" id="hud-phase-1">
       <!-- Filter I Vernier Control -->
       <section class="vernier-card vernier-amber" aria-label="Filter I Polarizer control">
         <div class="vernier-head">
@@ -63,7 +64,7 @@
         <div class="vernier-hint">Drag ring · Scroll · <kbd>Q</kbd>/<kbd>E</kbd></div>
       </section>
 
-      <!-- Center Optical Telemetry & Pair Link -->
+      <!-- Center Optical Telemetry & Pair Link (shared by Phase I & III) -->
       <section class="gauge-card" aria-label="Polariscope stress readout">
         <div class="gauge-row">
           <div class="gauge-metric">
@@ -78,15 +79,31 @@
             <span id="link-label">LINK</span>
           </button>
           <div class="gauge-metric">
-            <span class="metric-label">STRESS LINE</span>
+            <span class="metric-label" id="metric-right-label">STRESS LINE</span>
             <span class="metric-value" id="readout-signal">0%</span>
           </div>
         </div>
-        <div class="meter-track" title="Stress line highlight intensity">
-          <div class="meter-fill" id="meter-signal"></div>
-          <div class="meter-threshold" title="Highlight lock threshold"></div>
+        <div id="p1-meter-wrap">
+          <div class="meter-track" title="Stress line highlight intensity">
+            <div class="meter-fill" id="meter-signal"></div>
+            <div class="meter-threshold" title="Highlight lock threshold"></div>
+          </div>
         </div>
-        <div class="explorer-hint">
+        <div id="p3-lines-wrap" class="p3-lines-row hidden" aria-label="Hidden stress line discovery status">
+          <div class="p3-pill" id="p3-pill-0">
+            <span class="p3-dot dot-amber"></span>
+            <span id="p3-pct-0">I · 0%</span>
+          </div>
+          <div class="p3-pill" id="p3-pill-1">
+            <span class="p3-dot dot-cyan"></span>
+            <span id="p3-pct-1">II · 0%</span>
+          </div>
+          <div class="p3-pill" id="p3-pill-2">
+            <span class="p3-dot dot-rose"></span>
+            <span id="p3-pct-2">III · 0%</span>
+          </div>
+        </div>
+        <div class="explorer-hint" id="gauge-hint">
           Explorer: <kbd>WASD</kbd>/<kbd>Arrows</kbd> or click deck · <kbd>Space</kbd> Pulse Scan
         </div>
       </section>
@@ -107,7 +124,7 @@
     </footer>
 
     <!-- Phase II Bottom Twin-Node Instrument Deck -->
-    <footer class="hud-bottom hud-phase-2" id="hud-phase-2">
+    <footer class="hud-bottom hud-phase-2 hidden" id="hud-phase-2">
       <!-- Node A Card -->
       <section class="vernier-card node-card is-selected" id="card-node-a" aria-label="Polariscope Node A controls">
         <div class="node-header">

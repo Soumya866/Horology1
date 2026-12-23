@@ -50,6 +50,48 @@
   const P2_LOCK_ON = 0.78;
   const P2_LOCK_OFF = 0.64;
 
+  // Phase III geometry (Three Radial Transparent Bridges + Central Prism)
+  const P3_HUB = { x: 0, y: 12, r: 28 };
+  const P3_F1_POS = { x: -30, y: 12 };
+  const P3_F2_POS = { x: 30, y: 12 };
+  const P3_FILTER_R = 218;
+  const P3_LOCK_ON = 0.78;
+  const P3_LOCK_DURATION = 0.55; // seconds at peak to permanently reveal a stress line
+  const P3_BRIDGES = [
+    {
+      id: "I",
+      label: "BRIDGE I",
+      angleDeg: -150,
+      length: 168,
+      peakF1: 22,
+      color: "#ffd866",
+      glow: "#ffbe3b",
+      style: "scurve",
+    },
+    {
+      id: "II",
+      label: "BRIDGE II",
+      angleDeg: -30,
+      length: 168,
+      peakF1: 52,
+      color: "#63e6ff",
+      glow: "#29d4ff",
+      style: "arc",
+    },
+    {
+      id: "III",
+      label: "BRIDGE III",
+      angleDeg: 90,
+      length: 162,
+      peakF1: 82,
+      color: "#ff73b9",
+      glow: "#ff47a3",
+      style: "fork",
+    },
+  ];
+  const P3_START_F1 = 4;
+  const P3_START_F2 = 12;
+
   // Starting state (nearly parallel so player starts in bright daylight field)
   const START_F1 = 12;
   const START_F2 = 18;
@@ -62,8 +104,24 @@
   const elPhaseTitle = document.getElementById("phase-title");
   const elBtnPhase1 = document.getElementById("btn-phase-1");
   const elBtnPhase2 = document.getElementById("btn-phase-2");
+  const elBtnPhase3 = document.getElementById("btn-phase-3");
   const elHudPhase1 = document.getElementById("hud-phase-1");
   const elHudPhase2 = document.getElementById("hud-phase-2");
+
+  const elMetricRightLabel = document.getElementById("metric-right-label");
+  const elP1MeterWrap = document.getElementById("p1-meter-wrap");
+  const elP3LinesWrap = document.getElementById("p3-lines-wrap");
+  const elGaugeHint = document.getElementById("gauge-hint");
+  const elP3Pills = [
+    document.getElementById("p3-pill-0"),
+    document.getElementById("p3-pill-1"),
+    document.getElementById("p3-pill-2"),
+  ];
+  const elP3Pcts = [
+    document.getElementById("p3-pct-0"),
+    document.getElementById("p3-pct-1"),
+    document.getElementById("p3-pct-2"),
+  ];
 
   const elObjectiveBanner = document.getElementById("objective-banner");
   const elObjectiveText = document.getElementById("objective-text");
@@ -133,9 +191,9 @@
 
   // Game state
   const state = {
-    phase: 2, // Default to Phase II; player can switch freely between Phase I and II
-    f1: START_F1, // degrees [0, 180)
-    f2: START_F2, // degrees [0, 180)
+    phase: 3, // Launch on Phase III; switch freely between Phases I, II, and III
+    f1: P3_START_F1, // degrees [0, 180)
+    f2: P3_START_F2, // degrees [0, 180)
     linked: false,
     shiftHeld: false,
     time: 0,
@@ -178,9 +236,15 @@
       lastAudioB2: P2_NODE_B.start2,
       exited: false,
     },
+    // Phase III stress line discovery state
+    p3: {
+      found: [false, false, false],
+      progress: [0, 0, 0],
+      prismGlow: 0,
+    },
     explorer: {
       x: 0,
-      y: 148,
+      y: 12,
       vx: 0,
       vy: 0,
       facing: -Math.PI / 2, // facing north toward the bridge & exit
@@ -801,17 +865,78 @@
     setFilterAngle(which, current + deltaDeg, true);
   }
 
+  function computePhase3BridgeOptics(bridgeCfg) {
+    const delta = deltaAngle(state.f1, state.f2);
+    const cross = Math.sin(delta * DEG);
+    const bgTransmission = Math.cos(delta * DEG) ** 2;
+    const align = Math.abs(Math.cos(2 * (state.f1 - bridgeCfg.peakF1) * DEG));
+    const fringeIntensity = Math.pow(cross, 1.2);
+    const signal = Math.pow(cross, 1.45) * Math.pow(align, 4.0);
+    return {
+      delta,
+      cross,
+      bgTransmission,
+      fringeIntensity,
+      signal,
+      isCrossed: delta >= 74,
+    };
+  }
+
+  function p3BridgeEndpoint(b, dist = b.length) {
+    const a = b.angleDeg * DEG;
+    return {
+      x: P3_HUB.x + Math.cos(a) * dist,
+      y: P3_HUB.y + Math.sin(a) * dist,
+    };
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const l2 = dx * dx + dy * dy;
+    if (l2 === 0) return Math.hypot(px - x1, py - y1);
+    const t = clamp(((px - x1) * dx + (py - y1) * dy) / l2, 0, 1);
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function lockPhase3Bridge(idx) {
+    const p3 = state.p3;
+    if (p3.found[idx]) return;
+    const b = P3_BRIDGES[idx];
+    p3.found[idx] = true;
+    p3.progress[idx] = 1;
+    const count = p3.found.filter(Boolean).length;
+    audio.playNodeLock(count >= 2);
+    for (let s = 0.25; s <= 0.92; s += 0.12) {
+      const pt = p3BridgeEndpoint(b, b.length * s);
+      spawnSpark(pt.x, pt.y, b.color, 5, 48);
+    }
+    if (count === 3 && !state.completed) {
+      audio.playBridgeActivate();
+      spawnSpark(P3_HUB.x, P3_HUB.y, "#ffffff", 24, 72);
+      spawnSpark(P3_HUB.x, P3_HUB.y, "#ffd866", 14, 58);
+      spawnSpark(P3_HUB.x, P3_HUB.y, "#63e6ff", 14, 58);
+      spawnSpark(P3_HUB.x, P3_HUB.y, "#ff73b9", 14, 58);
+      completePhase({ delta: deltaAngle(state.f1, state.f2) });
+    }
+    syncHUD();
+  }
+
   function hitTestFilter(wx, wy) {
+    const p1 = state.phase === 3 ? P3_F1_POS : F1_POS;
+    const p2 = state.phase === 3 ? P3_F2_POS : F2_POS;
+    const rad = state.phase === 3 ? P3_FILTER_R : FILTER_RADIUS;
+
     // Check explicit brass thumb-tabs first for effortless grabbing
     const tabHits = [
-      { id: "f1", cx: F1_POS.x, cy: F1_POS.y, deg: state.f1 },
-      { id: "f2", cx: F2_POS.x, cy: F2_POS.y, deg: state.f2 },
+      { id: "f1", cx: p1.x, cy: p1.y, deg: state.f1 },
+      { id: "f2", cx: p2.x, cy: p2.y, deg: state.f2 },
     ];
     for (const f of tabHits) {
       for (const offset of [0, 180]) {
         const a = (f.deg + offset) * DEG;
-        const tx = f.cx + Math.cos(a) * (FILTER_RADIUS + 10);
-        const ty = f.cy + Math.sin(a) * (FILTER_RADIUS + 10);
+        const tx = f.cx + Math.cos(a) * (rad + 8);
+        const ty = f.cy + Math.sin(a) * (rad + 8);
         if (Math.hypot(wx - tx, wy - ty) <= 26) {
           return f.id;
         }
@@ -819,22 +944,27 @@
     }
 
     // Check exposed bezel rings (outer 22px rim of each lens)
-    const d1 = Math.hypot(wx - F1_POS.x, wy - F1_POS.y);
-    const d2 = Math.hypot(wx - F2_POS.x, wy - F2_POS.y);
-    const onRim1 = Math.abs(d1 - FILTER_RADIUS) <= 20;
-    const onRim2 = Math.abs(d2 - FILTER_RADIUS) <= 20;
+    const d1 = Math.hypot(wx - p1.x, wy - p1.y);
+    const d2 = Math.hypot(wx - p2.x, wy - p2.y);
+    const onRim1 = Math.abs(d1 - rad) <= 20;
+    const onRim2 = Math.abs(d2 - rad) <= 20;
 
     if (onRim1 && !onRim2) return "f1";
     if (onRim2 && !onRim1) return "f2";
     if (onRim1 && onRim2) {
-      return Math.abs(d1 - FILTER_RADIUS) <= Math.abs(d2 - FILTER_RADIUS) ? "f1" : "f2";
+      return Math.abs(d1 - rad) <= Math.abs(d2 - rad) ? "f1" : "f2";
     }
 
     // Also allow grabbing inside the exclusive left/right crescents (away from explorer bridge)
-    const inBridge = Math.abs(wx) < BRIDGE_HALF_W + 6 && Math.abs(wy) < 58;
-    if (!inBridge) {
-      if (d1 < FILTER_RADIUS - 16 && d2 > FILTER_RADIUS + 8) return "f1";
-      if (d2 < FILTER_RADIUS - 16 && d1 > FILTER_RADIUS + 8) return "f2";
+    if (state.phase === 1) {
+      const inBridge = Math.abs(wx) < BRIDGE_HALF_W + 6 && Math.abs(wy) < 58;
+      if (!inBridge) {
+        if (d1 < rad - 16 && d2 > rad + 8) return "f1";
+        if (d2 < rad - 16 && d1 > rad + 8) return "f2";
+      }
+    } else if (state.phase === 3) {
+      if (d1 < rad - 16 && d2 > rad + 8) return "f1";
+      if (d2 < rad - 16 && d1 > rad + 8) return "f2";
     }
 
     return null;
@@ -984,6 +1114,20 @@
       return;
     }
 
+    if (state.phase === 3) {
+      let best = 0;
+      P3_BRIDGES.forEach((b, i) => {
+        const opt = computePhase3BridgeOptics(b);
+        if (opt.signal > best) best = opt.signal;
+        if (!state.p3.found[i] && opt.signal >= 0.62) {
+          lockPhase3Bridge(i);
+        }
+      });
+      audio.playScanPing(best);
+      spawnSpark(state.explorer.x, state.explorer.y, best >= 0.6 ? "#ffe08a" : "#63e6ff", 10, 48);
+      return;
+    }
+
     const optics = computeOptics();
     audio.playScanPing(optics.stressSignal);
 
@@ -1001,23 +1145,33 @@
   }
 
   function setPhase(phaseNum) {
-    state.phase = phaseNum === 1 ? 1 : 2;
+    state.phase = phaseNum === 1 ? 1 : phaseNum === 2 ? 2 : 3;
     elBtnPhase1.classList.toggle("is-active", state.phase === 1);
     elBtnPhase2.classList.toggle("is-active", state.phase === 2);
+    elBtnPhase3.classList.toggle("is-active", state.phase === 3);
     elBtnPhase1.setAttribute("aria-selected", String(state.phase === 1));
     elBtnPhase2.setAttribute("aria-selected", String(state.phase === 2));
+    elBtnPhase3.setAttribute("aria-selected", String(state.phase === 3));
 
-    elHudPhase1.classList.toggle("hidden", state.phase !== 1);
+    elHudPhase1.classList.toggle("hidden", state.phase === 2);
     elHudPhase2.classList.toggle("hidden", state.phase !== 2);
+    elP1MeterWrap.classList.toggle("hidden", state.phase !== 1);
+    elP3LinesWrap.classList.toggle("hidden", state.phase !== 3);
 
     if (state.phase === 1) {
       elPhaseTag.textContent = "PHASE I";
       elPhaseTitle.textContent = "Filter Introduction";
+      elMetricRightLabel.textContent = "STRESS LINE";
       document.title = "Horology — Phase I: Filter Introduction";
-    } else {
+    } else if (state.phase === 2) {
       elPhaseTag.textContent = "PHASE II";
       elPhaseTitle.textContent = "Twin Polariscope Nodes";
       document.title = "Horology — Phase II: Twin Polariscope Nodes";
+    } else {
+      elPhaseTag.textContent = "PHASE III";
+      elPhaseTitle.textContent = "Stress Line Discovery";
+      elMetricRightLabel.textContent = "DISCOVERED";
+      document.title = "Horology — Phase III: Stress Line Discovery";
     }
     resetPhase();
   }
@@ -1050,7 +1204,7 @@
       elBtnLink.classList.remove("is-active");
       elBtnLink.setAttribute("aria-pressed", "false");
       elLinkLabel.textContent = "LINK";
-    } else {
+    } else if (state.phase === 2) {
       const p2 = state.p2;
       p2.activeNode = "A";
       p2.a1 = P2_NODE_A.start1;
@@ -1076,6 +1230,22 @@
       state.explorer.vy = 0;
       state.explorer.target = null;
       state.explorer.facing = -Math.PI / 2;
+    } else {
+      state.f1 = P3_START_F1;
+      state.f2 = P3_START_F2;
+      state.linked = false;
+      state.p3.found = [false, false, false];
+      state.p3.progress = [0, 0, 0];
+      state.p3.prismGlow = 0;
+      state.explorer.x = P3_HUB.x;
+      state.explorer.y = P3_HUB.y;
+      state.explorer.vx = 0;
+      state.explorer.vy = 0;
+      state.explorer.target = null;
+      state.explorer.facing = -Math.PI / 2;
+      elBtnLink.classList.remove("is-active");
+      elBtnLink.setAttribute("aria-pressed", "false");
+      elLinkLabel.textContent = "LINK";
     }
 
     elCompleteModal.classList.add("hidden");
@@ -1110,7 +1280,7 @@
       elStatSignal.textContent = `${Math.round(Math.max(state.peakSignal, optics.stressSignal) * 100)}%`;
       elStatTime.textContent = formatTime(state.phaseElapsed);
       elBtnReplay.textContent = "Next: Phase II";
-    } else {
+    } else if (state.phase === 2) {
       spawnSpark(P2_EXIT.x, P2_EXIT.y, "#6ee7b7", 24, 78);
       spawnSpark(P2_EXIT.x, P2_EXIT.y, "#ffe596", 16, 60);
       elCompleteEyebrow.textContent = "PHASE II COMPLETE";
@@ -1122,18 +1292,87 @@
       elStatDelta.textContent = `${Math.round(optics.deltaA)}°`;
       elStatSignal.textContent = `${Math.round(optics.deltaB)}°`;
       elStatTime.textContent = formatTime(state.phaseElapsed);
-      elBtnReplay.textContent = "Replay Phase II";
+      elBtnReplay.textContent = "Next: Phase III";
+    } else {
+      elCompleteEyebrow.textContent = "PHASE III COMPLETE";
+      elCompleteTitle.textContent = "All Stress Lines Discovered";
+      elCompleteDesc.textContent =
+        "Sweeping the crossed polarizers revealed every hidden fracture filament inside the three sapphire bridges — converging amber, cyan, and rose beams into the central prism.";
+      elStat1Label.textContent = "CROSS ANGLE";
+      elStat2Label.textContent = "STRESS LINES";
+      elStatDelta.textContent = `${Math.round(optics.delta)}°`;
+      elStatSignal.textContent = "3 / 3";
+      elStatTime.textContent = formatTime(state.phaseElapsed);
+      elBtnReplay.textContent = "Replay Phase III";
     }
 
     setTimeout(() => {
       if (state.completed && !state.freeInspect) {
         elCompleteModal.classList.remove("hidden");
       }
-    }, 750);
+    }, 780);
   }
 
   // Update DOM HUD readouts
   function syncHUD() {
+    if (state.phase === 3) {
+      const f1r = Math.round(state.f1);
+      const f2r = Math.round(state.f2);
+      const delta = deltaAngle(state.f1, state.f2);
+      const isCrossed = delta >= 74;
+      const foundCount = state.p3.found.filter(Boolean).length;
+
+      elReadoutF1.textContent = `${f1r}°`;
+      elReadoutF2.textContent = `${f2r}°`;
+      if (document.activeElement !== elSliderF1) elSliderF1.value = String(f1r);
+      if (document.activeElement !== elSliderF2) elSliderF2.value = String(f2r);
+
+      const effectiveLinked = state.linked || state.shiftHeld;
+      elBtnLink.classList.toggle("is-active", effectiveLinked);
+      elBtnLink.setAttribute("aria-pressed", String(state.linked));
+      elLinkLabel.textContent = effectiveLinked ? "LINKED" : "LINK";
+
+      elReadoutDelta.textContent = `${Math.round(delta)}°`;
+      elReadoutDelta.classList.toggle("is-good", isCrossed);
+      elReadoutSignal.textContent = `${foundCount} / 3`;
+      elReadoutSignal.classList.toggle("is-good", foundCount > 0 && foundCount < 3);
+      elReadoutSignal.classList.toggle("is-peak", foundCount === 3);
+
+      let anyPeak = false;
+      let glowingLabel = null;
+      P3_BRIDGES.forEach((b, i) => {
+        const opt = computePhase3BridgeOptics(b);
+        const pct = Math.round(opt.signal * 100);
+        const found = state.p3.found[i];
+        const pill = elP3Pills[i];
+        pill.classList.toggle(`is-found-${i}`, found);
+        pill.classList.toggle("is-glowing", !found && opt.signal >= 0.45);
+        elP3Pcts[i].textContent = found ? `${b.id} ✓` : `${b.id} · ${pct}%`;
+        if (!found && opt.signal >= P3_LOCK_ON) {
+          anyPeak = true;
+          glowingLabel = b.label;
+        }
+      });
+
+      elObjectiveBanner.classList.toggle("is-crossed", isCrossed && !anyPeak && !state.completed);
+      elObjectiveBanner.classList.toggle("is-locked", anyPeak || state.completed);
+
+      if (state.completed) {
+        elObjectiveText.textContent =
+          "Phase III complete — all 3 hidden stress lines discovered and glowing in the central prism!";
+      } else if (anyPeak) {
+        elObjectiveText.textContent =
+          `${glowingLabel} stress line blazing! Hold steady (or tap Space / click) to lock it in.`;
+      } else if (isCrossed) {
+        elObjectiveText.textContent =
+          `Filters crossed! Toggle LINK (or hold Shift) and sweep to reveal hidden stress lines (${foundCount}/3 found).`;
+      } else {
+        elObjectiveText.textContent =
+          "Cross both filters (90°), then sweep to reveal and lock all 3 hidden stress lines.";
+      }
+      return;
+    }
+
     if (state.phase === 2) {
       const p2 = state.p2;
       const optA = computeNodeOptics(p2.a1, p2.a2, P2_NODE_A.axisDeg);
@@ -1263,9 +1502,9 @@
       audio.playWatchTick(tickStep % 2 === 1);
     }
 
-    // Keyboard rotation for filters (Phase I: F1/F2, Phase II: active node A/B)
+    // Keyboard rotation for filters (Phase I & III: F1/F2, Phase II: active node A/B)
     const rotSpeed = 64 * dt; // deg/s
-    if (state.phase === 1) {
+    if (state.phase === 1 || state.phase === 3) {
       if (state.keys.has("KeyQ")) rotateFilterBy(1, -rotSpeed);
       if (state.keys.has("KeyE")) rotateFilterBy(1, rotSpeed);
       if (state.keys.has("KeyZ")) rotateFilterBy(2, -rotSpeed);
@@ -1368,7 +1607,42 @@
       ex.keySpin += dt * 0.9;
     }
 
-    if (state.phase === 2) {
+    if (state.phase === 3) {
+      const p3 = state.p3;
+      let maxSig = 0;
+      let foundCount = 0;
+      let nearAny = false;
+      P3_BRIDGES.forEach((b, i) => {
+        const opt = computePhase3BridgeOptics(b);
+        if (opt.signal > maxSig) maxSig = opt.signal;
+        const end = p3BridgeEndpoint(b, b.length);
+        const dSeg = distToSegment(ex.x, ex.y, P3_HUB.x, P3_HUB.y, end.x, end.y);
+        if (dSeg < 30) nearAny = true;
+
+        if (!p3.found[i]) {
+          if (opt.signal >= P3_LOCK_ON) {
+            const mult = dSeg < 42 ? 1.5 : 1.0;
+            p3.progress[i] = clamp(p3.progress[i] + (dt * mult) / P3_LOCK_DURATION, 0, 1);
+            if (Math.random() < 0.42) {
+              const pt = p3BridgeEndpoint(b, 38 + Math.random() * (b.length - 56));
+              spawnSpark(pt.x, pt.y, b.color, 1, 24);
+            }
+            if (p3.progress[i] >= 1) {
+              lockPhase3Bridge(i);
+            }
+          } else {
+            p3.progress[i] = Math.max(0, p3.progress[i] - dt * 0.9);
+          }
+        }
+        if (p3.found[i]) foundCount++;
+      });
+
+      p3.prismGlow = lerp(p3.prismGlow, foundCount / 3, Math.min(1, dt * 4.5));
+      ex.onBridge = nearAny;
+      ex.nearStress = nearAny && maxSig >= 0.45;
+      ex.loupeRaise = lerp(ex.loupeRaise, Math.max(maxSig, foundCount / 3), Math.min(1, dt * 6));
+      audio.updateResonance(Math.max(maxSig, foundCount === 3 ? 0.85 : 0));
+    } else if (state.phase === 2) {
       const p2 = state.p2;
       const optA = computeNodeOptics(p2.a1, p2.a2, P2_NODE_A.axisDeg);
       const optB = computeNodeOptics(p2.b1, p2.b2, P2_NODE_B.axisDeg);
@@ -1506,7 +1780,7 @@
   }
 
   // Draw one circular polarizing glass filter + brass bezel + engraved grating lines
-  function drawFilterLens(c, cx, cy, angleDeg, tint, isHovered, isDragging, labelText) {
+  function drawFilterLens(c, cx, cy, angleDeg, tint, isHovered, isDragging, labelText, showLabel = true) {
     c.save();
     c.translate(cx, cy);
 
@@ -1661,15 +1935,17 @@
     c.restore();
 
     // Small engraved bezel label tucked cleanly inside the exclusive outer crescent
-    c.save();
-    c.font = "700 10px 'Segoe UI', system-ui, sans-serif";
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    const lx = tint === "amber" ? -128 : 128;
-    const ly = -104;
-    c.fillStyle = tint === "amber" ? "rgba(255,222,148,0.88)" : "rgba(148,236,255,0.88)";
-    c.fillText(labelText, lx, ly);
-    c.restore();
+    if (showLabel) {
+      c.save();
+      c.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      const lx = tint === "amber" ? -128 : 128;
+      const ly = -104;
+      c.fillStyle = tint === "amber" ? "rgba(255,222,148,0.88)" : "rgba(148,236,255,0.88)";
+      c.fillText(labelText, lx, ly);
+      c.restore();
+    }
 
     c.restore();
   }
@@ -2639,6 +2915,247 @@
     c.restore();
   }
 
+  // Draw one radial transparent sapphire bridge for Phase III Stress Line Discovery
+  function drawPhase3Bridge(c, cfg, idx) {
+    const opt = computePhase3BridgeOptics(cfg);
+    const found = state.p3.found[idx];
+    const prog = state.p3.progress[idx];
+    const len = cfg.length;
+    const visSig = found ? 1.0 : opt.signal;
+
+    c.save();
+    c.translate(P3_HUB.x, P3_HUB.y);
+    c.rotate(cfg.angleDeg * DEG);
+
+    // Bridge silhouette path in local coords (0 -> len along +x)
+    function traceLocal() {
+      c.beginPath();
+      c.moveTo(22, -24);
+      c.bezierCurveTo(len * 0.36, -24, len * 0.44, -17, len * 0.56, -17);
+      c.bezierCurveTo(len * 0.68, -17, len * 0.78, -24, len - 8, -24);
+      c.arc(len - 8, 0, 24, -Math.PI / 2, Math.PI / 2);
+      c.bezierCurveTo(len * 0.78, 24, len * 0.68, 17, len * 0.56, 17);
+      c.bezierCurveTo(len * 0.44, 17, len * 0.36, 24, 22, 24);
+      c.closePath();
+    }
+
+    // Contact shadow
+    c.save();
+    c.translate(0, 5);
+    traceLocal();
+    c.fillStyle = "rgba(0,0,0,0.46)";
+    c.filter = "blur(6px)";
+    c.fill();
+    c.restore();
+
+    // Transparent sapphire slab fill
+    c.save();
+    traceLocal();
+    const glass = c.createLinearGradient(0, -24, 0, 24);
+    glass.addColorStop(0, `rgba(182, 224, 255, ${lerp(0.2, 0.14, opt.cross)})`);
+    glass.addColorStop(0.5, `rgba(110, 178, 232, ${lerp(0.1, 0.08, opt.cross)})`);
+    glass.addColorStop(1, `rgba(88, 142, 206, ${lerp(0.19, 0.17, opt.cross)})`);
+    c.fillStyle = glass;
+    c.fill();
+    c.clip();
+
+    // Diagonal glass specular sheen
+    c.fillStyle = "rgba(255,255,255,0.08)";
+    c.beginPath();
+    c.moveTo(46, -26);
+    c.lineTo(74, -26);
+    c.lineTo(54, 26);
+    c.lineTo(28, 26);
+    c.closePath();
+    c.fill();
+
+    // Michel-Lévy photoelastic rainbow fringes when filters are crossed!
+    if (opt.fringeIntensity > 0.04 || found) {
+      c.save();
+      c.globalCompositeOperation = "screen";
+      c.globalAlpha = found ? 0.55 : clamp(opt.fringeIntensity * 0.65, 0, 0.65);
+      c.drawImage(fringeCache, 18, -32, len - 18, 64);
+      c.restore();
+    }
+
+    // Distinct hidden stress-line geometry per bridge
+    function traceFracture() {
+      c.beginPath();
+      if (cfg.style === "scurve") {
+        c.moveTo(28, 6);
+        c.bezierCurveTo(len * 0.34, 14, len * 0.56, -13, len * 0.78, -5);
+        c.lineTo(len - 18, 2);
+      } else if (cfg.style === "arc") {
+        c.moveTo(28, -5);
+        c.quadraticCurveTo(len * 0.52, -16, len - 18, 6);
+      } else {
+        c.moveTo(28, 0);
+        c.bezierCurveTo(len * 0.38, -8, len * 0.54, 8, len - 32, -2);
+        c.lineTo(len - 18, -8);
+        c.moveTo(len * 0.68, 2);
+        c.lineTo(len - 24, 11);
+      }
+    }
+
+    // Very subtle dormant crystalline whisper inside unaligned glass
+    traceFracture();
+    c.strokeStyle = `rgba(214, 236, 255, ${0.12 + opt.cross * 0.14})`;
+    c.lineWidth = 1.25;
+    c.setLineDash([4, 6]);
+    c.stroke();
+    c.setLineDash([]);
+
+    // Blazing hidden stress line when tuned or discovered!
+    if (visSig > 0.08) {
+      const pulse = found ? 0.92 + 0.08 * Math.sin(state.time * 4.2 + idx) : 0.85 + 0.15 * Math.sin(state.time * 7);
+      c.save();
+      c.lineCap = "round";
+      c.lineJoin = "round";
+      traceFracture();
+      c.strokeStyle = cfg.color;
+      c.globalAlpha = clamp(visSig * 0.78 * pulse, 0, 1);
+      c.lineWidth = 3.2 + visSig * 6.4;
+      c.shadowColor = cfg.glow;
+      c.shadowBlur = 12 + visSig * 18;
+      c.stroke();
+
+      traceFracture();
+      c.strokeStyle = "#fffdf4";
+      c.globalAlpha = clamp(visSig * 0.95 * pulse, 0, 1);
+      c.lineWidth = 1.2 + visSig * 1.9;
+      c.stroke();
+
+      // Animated traveling glint along glowing stress line
+      if (visSig > 0.38) {
+        const gt = (state.time * (found ? 0.52 : 0.85) + idx * 0.33) % 1;
+        const gx = lerp(30, len - 20, gt);
+        const gg = c.createRadialGradient(gx, 0, 1, gx, 0, 16);
+        gg.addColorStop(0, "rgba(255,255,255,0.95)");
+        gg.addColorStop(0.5, cfg.color);
+        gg.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = gg;
+        c.beginPath();
+        c.arc(gx, 0, 16, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+    }
+
+    c.restore(); // end bridge clip
+
+    // Beveled sapphire rim
+    traceLocal();
+    c.strokeStyle = found
+      ? cfg.color
+      : visSig >= P3_LOCK_ON
+      ? cfg.color
+      : "rgba(182, 224, 255, 0.5)";
+    c.lineWidth = found ? 2.8 : 2.2;
+    if (found || visSig >= P3_LOCK_ON) {
+      c.shadowColor = cfg.glow;
+      c.shadowBlur = 10;
+    }
+    c.stroke();
+    c.shadowBlur = 0;
+
+    // Outer ruby end bearing
+    drawRubyJewel(c, len - 8, 0, found ? 8.2 : 6.8);
+
+    // Subtle discovery lock ring around outer ruby bearing when locking!
+    if (!found && prog > 0.02) {
+      c.beginPath();
+      c.arc(len - 8, 0, 16, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
+      c.strokeStyle = cfg.color;
+      c.lineWidth = 3.2;
+      c.lineCap = "round";
+      c.stroke();
+    }
+    if (found) {
+      c.beginPath();
+      c.arc(len - 8, 0, 14 + Math.sin(state.time * 5 + idx) * 1.5, 0, Math.PI * 2);
+      c.strokeStyle = cfg.color;
+      c.globalAlpha = 0.6;
+      c.lineWidth = 2;
+      c.stroke();
+      c.globalAlpha = 1;
+    }
+
+    // Small Roman numeral bridge tag tucked neatly outside the ruby anchor
+    c.save();
+    c.translate(len + 10, 0);
+    c.rotate(-cfg.angleDeg * DEG);
+    c.font = "700 9.5px Georgia, serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = found ? cfg.color : "rgba(244, 220, 168, 0.85)";
+    c.fillText(found ? `${cfg.id} ✓` : cfg.id, 0, 0);
+    c.restore();
+
+    c.restore();
+  }
+
+  // Draw the central brass & quartz convergence prism uniting all 3 stress lines
+  function drawPhase3Prism(c, p3) {
+    const g = p3.prismGlow;
+    const foundCount = p3.found.filter(Boolean).length;
+
+    c.save();
+    c.translate(P3_HUB.x, P3_HUB.y);
+
+    // Ambient prismatic halo as stress lines converge
+    if (g > 0.05) {
+      const h = c.createRadialGradient(0, 0, 4, 0, 0, 48 + g * 28);
+      h.addColorStop(0, `rgba(255, 252, 232, ${g * 0.62})`);
+      h.addColorStop(0.5, `rgba(110, 232, 255, ${g * 0.25})`);
+      h.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = h;
+      c.beginPath();
+      c.arc(0, 0, 48 + g * 28, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    // Brass pedestal ring
+    const base = c.createRadialGradient(-6, -6, 3, 0, 0, P3_HUB.r + 4);
+    base.addColorStop(0, "#f5d78c");
+    base.addColorStop(0.65, "#8c6122");
+    base.addColorStop(1, "#3b270b");
+    c.fillStyle = base;
+    c.beginPath();
+    c.arc(0, 0, P3_HUB.r + 4, 0, Math.PI * 2);
+    c.fill();
+
+    // Faceted dark-field prism core
+    c.beginPath();
+    c.arc(0, 0, P3_HUB.r - 4, 0, Math.PI * 2);
+    c.fillStyle = foundCount === 3 ? "#fff8de" : "#141828";
+    c.fill();
+    c.strokeStyle = foundCount === 3 ? "#ffe596" : "rgba(218, 190, 128, 0.55)";
+    c.lineWidth = 1.6;
+    c.stroke();
+
+    // Three inlaid wedge sectors lighting up Amber / Cyan / Rose as discovered
+    P3_BRIDGES.forEach((b, i) => {
+      const a0 = (b.angleDeg - 42) * DEG;
+      const a1 = (b.angleDeg + 42) * DEG;
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.arc(0, 0, P3_HUB.r - 6, a0, a1);
+      c.closePath();
+      c.fillStyle = p3.found[i] ? b.color : "rgba(255,255,255,0.06)";
+      c.globalAlpha = p3.found[i] ? 0.72 : 1;
+      c.fill();
+      c.globalAlpha = 1;
+    });
+
+    c.font = "700 9px Georgia, serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = foundCount === 3 ? "#2b1d09" : "rgba(255,244,218,0.88)";
+    c.fillText(`${foundCount}/3`, 0, 1);
+
+    c.restore();
+  }
+
   // Main frame render
   function render() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2691,7 +3208,77 @@
     ctx.fillStyle = lampGrad;
     ctx.fillRect(-200, -200, 400, 400);
 
-    if (state.phase === 2) {
+    if (state.phase === 3) {
+      // Polarizer dark-field darkening inside the Phase III giant overlapping lens
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(P3_F1_POS.x, P3_F1_POS.y, P3_FILTER_R, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.beginPath();
+      ctx.arc(P3_F2_POS.x, P3_F2_POS.y, P3_FILTER_R, 0, Math.PI * 2);
+      ctx.clip();
+
+      const extinction = 1 - optics.bgTransmission;
+      if (extinction > 0.02) {
+        const ov = ctx.createRadialGradient(P3_HUB.x, P3_HUB.y, 14, P3_HUB.x, P3_HUB.y, 235);
+        ov.addColorStop(0, `rgba(8, 12, 28, ${extinction * 0.85})`);
+        ov.addColorStop(1, `rgba(4, 6, 18, ${extinction * 0.91})`);
+        ctx.fillStyle = ov;
+        ctx.fillRect(-270, -270, 540, 540);
+      }
+      if (optics.bgTransmission > 0.35) {
+        ctx.fillStyle = `rgba(255, 224, 152, ${((optics.bgTransmission - 0.35) / 0.65) * 0.13})`;
+        ctx.fillRect(-270, -270, 540, 540);
+      }
+      ctx.restore();
+
+      // Three radial transparent sapphire bridges hiding amber, cyan & rose stress lines
+      P3_BRIDGES.forEach((b, i) => drawPhase3Bridge(ctx, b, i));
+      drawPhase3Prism(ctx, state.p3);
+
+      // Dust motes
+      for (const d of state.dust) {
+        const twinkle = 0.35 + 0.65 * Math.sin(state.time * 2 + d.phase);
+        ctx.fillStyle = state.completed
+          ? `rgba(255, 244, 198, ${twinkle * 0.56})`
+          : `rgba(255, 224, 168, ${twinkle * 0.32})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Mechanical explorer
+      drawMechanicalExplorer(ctx, {
+        crossFactor: optics.crossFactor,
+        stressSignal: state.p3.prismGlow,
+        isCrossed: optics.isCrossed,
+      });
+
+      // Spark particles
+      for (const p of state.particles) {
+        const a = 1 - p.life / p.maxLife;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * a + 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Two giant overlapping rotating cross-filters framing all three bridges
+      const fScale = P3_FILTER_R / FILTER_RADIUS;
+      ctx.save();
+      ctx.translate(P3_F1_POS.x, P3_F1_POS.y);
+      ctx.scale(fScale, fScale);
+      drawFilterLens(ctx, 0, 0, state.f1, "amber", state.hoverTarget === "f1", state.dragTarget === "f1", "FILTER I", false);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(P3_F2_POS.x, P3_F2_POS.y);
+      ctx.scale(fScale, fScale);
+      drawFilterLens(ctx, 0, 0, state.f2, "cyan", state.hoverTarget === "f2", state.dragTarget === "f2", "FILTER II", false);
+      ctx.restore();
+    } else if (state.phase === 2) {
       const p2 = state.p2;
       const optA = computeNodeOptics(p2.a1, p2.a2, P2_NODE_A.axisDeg);
       const optB = computeNodeOptics(p2.b1, p2.b2, P2_NODE_B.axisDeg);
@@ -2917,7 +3504,9 @@
         const hit = hitTestFilter(w.x, w.y);
         if (hit) {
           state.dragTarget = hit;
-          const center = hit === "f1" ? F1_POS : F2_POS;
+          const p1 = state.phase === 3 ? P3_F1_POS : F1_POS;
+          const p2 = state.phase === 3 ? P3_F2_POS : F2_POS;
+          const center = hit === "f1" ? p1 : p2;
           state.dragPrevAngle = Math.atan2(w.y - center.y, w.x - center.x) * RAD;
           canvas.setPointerCapture(e.pointerId);
           canvas.style.cursor = "grabbing";
@@ -2949,6 +3538,15 @@
           if (optics.stressSignal >= 0.45 && distToStressCurve(w.x, w.y) < 32) {
             triggerPulseScan();
           }
+        } else if (state.phase === 3) {
+          P3_BRIDGES.forEach((b, i) => {
+            if (state.p3.found[i]) return;
+            const end = p3BridgeEndpoint(b, b.length);
+            const d = distToSegment(w.x, w.y, P3_HUB.x, P3_HUB.y, end.x, end.y);
+            if (d < 30 && computePhase3BridgeOptics(b).signal >= 0.6) {
+              lockPhase3Bridge(i);
+            }
+          });
         }
       }
     });
@@ -2967,7 +3565,9 @@
           state.dragPrevAngle = curAngle;
           rotateNodeFilterBy(state.dragTarget, diff);
         } else {
-          const center = state.dragTarget === "f1" ? F1_POS : F2_POS;
+          const p1 = state.phase === 3 ? P3_F1_POS : F1_POS;
+          const p2 = state.phase === 3 ? P3_F2_POS : F2_POS;
+          const center = state.dragTarget === "f1" ? p1 : p2;
           const curAngle = Math.atan2(w.y - center.y, w.x - center.x) * RAD;
           let diff = curAngle - state.dragPrevAngle;
           while (diff > 180) diff -= 360;
@@ -3083,6 +3683,7 @@
     // Phase switcher buttons
     elBtnPhase1.addEventListener("click", () => setPhase(1));
     elBtnPhase2.addEventListener("click", () => setPhase(2));
+    elBtnPhase3.addEventListener("click", () => setPhase(3));
 
     // Phase I HUD sliders & step buttons
     elSliderF1.addEventListener("input", (e) => {
@@ -3180,17 +3781,19 @@
     elBtnReplay.addEventListener("click", () => {
       if (state.phase === 1) {
         setPhase(2);
+      } else if (state.phase === 2) {
+        setPhase(3);
       } else {
         resetPhase();
       }
     });
   }
 
-  // Boot
+  // Boot directly on Phase III (with I & II preserved in top pill)
   buildFringeCaches();
   buildPlateCache();
   resize();
   bindEvents();
-  syncHUD();
+  setPhase(3);
   requestAnimationFrame(frame);
 })();
