@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Horology — Phase I: Filter Introduction</title>
+  <title>Horology — Phase II: Twin Polariscope Nodes</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -13,13 +13,21 @@
     <!-- Minimal Top HUD -->
     <header class="hud-top">
       <div class="phase-plaque">
-        <span class="phase-tag">PHASE I</span>
-        <h1 class="phase-title">Filter Introduction</h1>
+        <div class="phase-head-row">
+          <span class="phase-tag" id="phase-tag">PHASE II</span>
+          <div class="phase-switcher" role="tablist" aria-label="Select phase">
+            <button id="btn-phase-1" class="phase-pill" type="button" role="tab" aria-selected="false" title="Play Phase I: Filter Introduction">I</button>
+            <button id="btn-phase-2" class="phase-pill is-active" type="button" role="tab" aria-selected="true" title="Play Phase II: Twin Polariscope Nodes">II</button>
+          </div>
+        </div>
+        <h1 class="phase-title" id="phase-title">Twin Polariscope Nodes</h1>
       </div>
+
       <div class="objective-banner" id="objective-banner" aria-live="polite">
         <span class="status-dot" id="status-dot"></span>
-        <span id="objective-text">Rotate both brass filters until they cross (90° apart) to reveal the bridge's stress field.</span>
+        <span id="objective-text">Align both polariscope nodes (A &amp; B) to activate the sapphire bridge and unlock the exit.</span>
       </div>
+
       <div class="hud-actions">
         <button id="btn-audio" class="icon-btn" type="button" title="Toggle mechanical audio" aria-pressed="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -30,7 +38,7 @@
             <line id="audio-mute-2" x1="16" y1="9" x2="22" y2="15" style="display:none"></line>
           </svg>
         </button>
-        <button id="btn-reset" class="icon-btn" type="button" title="Reset Phase I">
+        <button id="btn-reset" class="icon-btn" type="button" title="Reset current phase (R)">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
             <polyline points="3 3 3 8 8 8"></polyline>
@@ -39,8 +47,8 @@
       </div>
     </header>
 
-    <!-- Bottom Brass Instrument Deck -->
-    <footer class="hud-bottom">
+    <!-- Phase I Bottom Brass Instrument Deck -->
+    <footer class="hud-bottom hidden" id="hud-phase-1">
       <!-- Filter I Vernier Control -->
       <section class="vernier-card vernier-amber" aria-label="Filter I Polarizer control">
         <div class="vernier-head">
@@ -98,22 +106,102 @@
       </section>
     </footer>
 
+    <!-- Phase II Bottom Twin-Node Instrument Deck -->
+    <footer class="hud-bottom hud-phase-2" id="hud-phase-2">
+      <!-- Node A Card -->
+      <section class="vernier-card node-card is-selected" id="card-node-a" aria-label="Polariscope Node A controls">
+        <div class="node-header">
+          <button type="button" class="node-select-btn" id="btn-select-a" title="Select Node A for keyboard control (Tab)">
+            <span class="node-badge" id="badge-node-a">A</span>
+            <span class="node-title">NODE A <small id="status-node-a">0%</small></span>
+          </button>
+          <span class="node-delta" id="delta-node-a">Δ 8°</span>
+          <button type="button" class="mini-link-btn" id="btn-link-a" aria-pressed="false" title="Link Node A filters together">LINK</button>
+        </div>
+        <div class="dual-slider-row">
+          <span class="axis-tag tag-amber">A1</span>
+          <input id="slider-a1" class="brass-slider slider-amber" type="range" min="0" max="180" step="1" value="8" aria-label="Node A outer polarizer angle">
+          <span class="axis-deg" id="readout-a1">8°</span>
+        </div>
+        <div class="dual-slider-row">
+          <span class="axis-tag tag-cyan">A2</span>
+          <input id="slider-a2" class="brass-slider slider-cyan" type="range" min="0" max="180" step="1" value="16" aria-label="Node A inner analyzer angle">
+          <span class="axis-deg" id="readout-a2">16°</span>
+        </div>
+        <div class="meter-track meter-sm">
+          <div class="meter-fill" id="meter-node-a"></div>
+          <div class="meter-threshold"></div>
+        </div>
+      </section>
+
+      <!-- Center Bridge & Exit Telemetry -->
+      <section class="gauge-card gauge-p2" aria-label="Bridge and Exit status">
+        <div class="p2-status-grid">
+          <div class="p2-chip" id="chip-node-a">
+            <span class="p2-chip-dot"></span>
+            <span>NODE A</span>
+          </div>
+          <div class="p2-chip" id="chip-node-b">
+            <span class="p2-chip-dot"></span>
+            <span>NODE B</span>
+          </div>
+          <div class="p2-chip" id="chip-bridge">
+            <span class="p2-chip-dot"></span>
+            <span>BRIDGE</span>
+          </div>
+          <div class="p2-chip" id="chip-exit">
+            <span class="p2-chip-dot"></span>
+            <span>EXIT</span>
+          </div>
+        </div>
+        <div class="explorer-hint">
+          <kbd>Tab</kbd> Node · <kbd>Q</kbd>/<kbd>E</kbd> Outer · <kbd>Z</kbd>/<kbd>C</kbd> Inner · <kbd>WASD</kbd>/Click Move
+        </div>
+      </section>
+
+      <!-- Node B Card -->
+      <section class="vernier-card node-card" id="card-node-b" aria-label="Polariscope Node B controls">
+        <div class="node-header">
+          <button type="button" class="node-select-btn" id="btn-select-b" title="Select Node B for keyboard control (Tab)">
+            <span class="node-badge" id="badge-node-b">B</span>
+            <span class="node-title">NODE B <small id="status-node-b">0%</small></span>
+          </button>
+          <span class="node-delta" id="delta-node-b">Δ 10°</span>
+          <button type="button" class="mini-link-btn" id="btn-link-b" aria-pressed="false" title="Link Node B filters together">LINK</button>
+        </div>
+        <div class="dual-slider-row">
+          <span class="axis-tag tag-amber">B1</span>
+          <input id="slider-b1" class="brass-slider slider-amber" type="range" min="0" max="180" step="1" value="148" aria-label="Node B outer polarizer angle">
+          <span class="axis-deg" id="readout-b1">148°</span>
+        </div>
+        <div class="dual-slider-row">
+          <span class="axis-tag tag-cyan">B2</span>
+          <input id="slider-b2" class="brass-slider slider-cyan" type="range" min="0" max="180" step="1" value="158" aria-label="Node B inner analyzer angle">
+          <span class="axis-deg" id="readout-b2">158°</span>
+        </div>
+        <div class="meter-track meter-sm">
+          <div class="meter-fill" id="meter-node-b"></div>
+          <div class="meter-threshold"></div>
+        </div>
+      </section>
+    </footer>
+
     <!-- Phase Completion Modal -->
     <div id="complete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="complete-title">
       <div class="modal-card">
         <div class="modal-emblem">✦</div>
-        <p class="modal-eyebrow">PHASE I COMPLETE</p>
-        <h2 id="complete-title">Stress Line Illuminated</h2>
-        <p class="modal-desc">
-          Under crossed polarizers, internal strain in the sapphire bridge splits light into glowing photoelastic fringes — exposing the hidden fracture axis for the mechanical explorer.
+        <p class="modal-eyebrow" id="complete-eyebrow">PHASE II COMPLETE</p>
+        <h2 id="complete-title">Exit Iris Unlocked</h2>
+        <p class="modal-desc" id="complete-desc">
+          Both twin polariscope nodes locked into optical resonance, energizing the sapphire bridge and releasing the brass iris hatch for the mechanical explorer.
         </p>
         <div class="modal-stats">
           <div class="stat-box">
-            <span class="stat-label">CROSS ANGLE</span>
+            <span class="stat-label" id="stat-1-label">NODE A</span>
             <span class="stat-val" id="stat-delta">90°</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">PEAK SIGNAL</span>
+            <span class="stat-label" id="stat-2-label">NODE B</span>
             <span class="stat-val" id="stat-signal">98%</span>
           </div>
           <div class="stat-box">
@@ -123,7 +211,7 @@
         </div>
         <div class="modal-actions">
           <button id="btn-inspect" class="btn-secondary" type="button">Free Inspect</button>
-          <button id="btn-replay" class="btn-primary" type="button">Replay Phase I</button>
+          <button id="btn-replay" class="btn-primary" type="button">Replay Phase II</button>
         </div>
       </div>
     </div>

@@ -37,6 +37,19 @@
     { x: 100, y: -16 },
   ];
 
+  // Phase II geometry (Twin Polariscope Nodes + Vertical Bridge + Exit Iris)
+  const P2_NODE_A = { id: "A", x: -138, y: -12, axisDeg: 18, start1: 8, start2: 16 };
+  const P2_NODE_B = { id: "B", x: 138, y: -12, axisDeg: 132, start1: 148, start2: 158 };
+  const P2_OUTER_R = 74;
+  const P2_INNER_R = 50;
+  const P2_CORE_R = 33;
+  const P2_EXIT = { x: 0, y: -166, r: 42 };
+  const P2_START_PAD = { x: 0, y: 152, r: 44 };
+  const P2_BRIDGE_TOP = -114;
+  const P2_BRIDGE_BOT = 96;
+  const P2_LOCK_ON = 0.78;
+  const P2_LOCK_OFF = 0.64;
+
   // Starting state (nearly parallel so player starts in bright daylight field)
   const START_F1 = 12;
   const START_F2 = 18;
@@ -44,6 +57,13 @@
   // DOM references
   const canvas = document.getElementById("watch-canvas");
   const ctx = canvas.getContext("2d");
+
+  const elPhaseTag = document.getElementById("phase-tag");
+  const elPhaseTitle = document.getElementById("phase-title");
+  const elBtnPhase1 = document.getElementById("btn-phase-1");
+  const elBtnPhase2 = document.getElementById("btn-phase-2");
+  const elHudPhase1 = document.getElementById("hud-phase-1");
+  const elHudPhase2 = document.getElementById("hud-phase-2");
 
   const elObjectiveBanner = document.getElementById("objective-banner");
   const elObjectiveText = document.getElementById("objective-text");
@@ -56,9 +76,41 @@
   const elSliderF2 = document.getElementById("slider-f2");
   const elBtnLink = document.getElementById("btn-link");
   const elLinkLabel = document.getElementById("link-label");
+
+  // Phase II DOM references
+  const elCardA = document.getElementById("card-node-a");
+  const elCardB = document.getElementById("card-node-b");
+  const elBtnSelectA = document.getElementById("btn-select-a");
+  const elBtnSelectB = document.getElementById("btn-select-b");
+  const elStatusA = document.getElementById("status-node-a");
+  const elStatusB = document.getElementById("status-node-b");
+  const elDeltaA = document.getElementById("delta-node-a");
+  const elDeltaB = document.getElementById("delta-node-b");
+  const elBtnLinkA = document.getElementById("btn-link-a");
+  const elBtnLinkB = document.getElementById("btn-link-b");
+  const elSliderA1 = document.getElementById("slider-a1");
+  const elSliderA2 = document.getElementById("slider-a2");
+  const elSliderB1 = document.getElementById("slider-b1");
+  const elSliderB2 = document.getElementById("slider-b2");
+  const elReadoutA1 = document.getElementById("readout-a1");
+  const elReadoutA2 = document.getElementById("readout-a2");
+  const elReadoutB1 = document.getElementById("readout-b1");
+  const elReadoutB2 = document.getElementById("readout-b2");
+  const elMeterA = document.getElementById("meter-node-a");
+  const elMeterB = document.getElementById("meter-node-b");
+  const elChipA = document.getElementById("chip-node-a");
+  const elChipB = document.getElementById("chip-node-b");
+  const elChipBridge = document.getElementById("chip-bridge");
+  const elChipExit = document.getElementById("chip-exit");
+
   const elBtnAudio = document.getElementById("btn-audio");
   const elBtnReset = document.getElementById("btn-reset");
   const elCompleteModal = document.getElementById("complete-modal");
+  const elCompleteEyebrow = document.getElementById("complete-eyebrow");
+  const elCompleteTitle = document.getElementById("complete-title");
+  const elCompleteDesc = document.getElementById("complete-desc");
+  const elStat1Label = document.getElementById("stat-1-label");
+  const elStat2Label = document.getElementById("stat-2-label");
   const elStatDelta = document.getElementById("stat-delta");
   const elStatSignal = document.getElementById("stat-signal");
   const elStatTime = document.getElementById("stat-time");
@@ -81,6 +133,7 @@
 
   // Game state
   const state = {
+    phase: 2, // Default to Phase II; player can switch freely between Phase I and II
     f1: START_F1, // degrees [0, 180)
     f2: START_F2, // degrees [0, 180)
     linked: false,
@@ -93,8 +146,8 @@
     peakSignal: 0,
     bestDelta: 0,
     lastTickStep: -1,
-    hoverTarget: null, // 'f1' | 'f2' | 'stress' | null
-    dragTarget: null, // 'f1' | 'f2' | null
+    hoverTarget: null, // 'f1'|'f2'|'a1'|'a2'|'b1'|'b2'|'coreA'|'coreB'|'exit'|null
+    dragTarget: null,
     dragPrevAngle: 0,
     lastAudioAngle1: START_F1,
     lastAudioAngle2: START_F2,
@@ -104,12 +157,33 @@
     pointerWorld: { x: 0, y: 0 },
     particles: [],
     dust: [],
+    // Phase II twin polariscope nodes state
+    p2: {
+      activeNode: "A", // keyboard focus: 'A' | 'B'
+      a1: P2_NODE_A.start1,
+      a2: P2_NODE_A.start2,
+      b1: P2_NODE_B.start1,
+      b2: P2_NODE_B.start2,
+      linkA: false,
+      linkB: false,
+      alignedA: false,
+      alignedB: false,
+      bridgeActive: false,
+      bridgeCharge: 0, // 0..1 energizing glow along vertical bridge
+      irisOpen: 0, // 0..1 brass aperture door opening
+      sealFlash: 0, // warning flash when explorer bumps sealed bridge
+      lastAudioA1: P2_NODE_A.start1,
+      lastAudioA2: P2_NODE_A.start2,
+      lastAudioB1: P2_NODE_B.start1,
+      lastAudioB2: P2_NODE_B.start2,
+      exited: false,
+    },
     explorer: {
-      x: -178,
-      y: 4,
+      x: 0,
+      y: 148,
       vx: 0,
       vy: 0,
-      facing: 0, // radians
+      facing: -Math.PI / 2, // facing north toward the bridge & exit
       target: null, // {x, y} or null
       gait: 0,
       keySpin: 0,
@@ -314,7 +388,7 @@
 
   // Build static pocketwatch mainplate with perlage engine-turning & fluted bezel
   function buildPlateCache() {
-    const size = 700;
+    const size = 820;
     plateCache.width = size;
     plateCache.height = size;
     const c = plateCache.getContext("2d");
@@ -678,13 +752,13 @@
     canvas.width = Math.round(viewW * dpr);
     canvas.height = Math.round(viewH * dpr);
 
-    // Reserve gentle margin for top & bottom HUD bars
+    // Reserve gentle margin for top & bottom HUD bars and top winding crown
     const availW = viewW - 44;
     const availH = viewH - 188;
-    const maxScale = Math.min(availW / 690, availH / 690);
-    scale = clamp(maxScale, 0.45, 1.38);
+    const maxScale = Math.min(availW / 700, availH / 760);
+    scale = clamp(maxScale, 0.44, 1.32);
     originX = viewW * 0.5;
-    originY = viewH * 0.5 - 8;
+    originY = viewH * 0.5 + 10;
   }
 
   function screenToWorld(sx, sy) {
@@ -783,10 +857,134 @@
     }
   }
 
+  // Optical polariscope response for a single node (Phase II)
+  function computeNodeOptics(ang1, ang2, axisDeg) {
+    const delta = deltaAngle(ang1, ang2);
+    const crossFactor = Math.sin(delta * DEG);
+    const bgTransmission = Math.cos(delta * DEG) ** 2;
+    const axisSin = Math.abs(Math.sin(2 * (ang1 - axisDeg) * DEG));
+    const fringeIntensity = Math.pow(crossFactor, 1.25);
+    const signal =
+      Math.pow(crossFactor, 1.5) * (0.26 + 0.74 * Math.pow(axisSin, 1.08));
+    return {
+      delta,
+      crossFactor,
+      bgTransmission,
+      axisSin,
+      fringeIntensity,
+      signal,
+      isCrossed: delta >= 74,
+    };
+  }
+
+  function setNodeFilter(target, newDeg, respectLink = true) {
+    const p2 = state.p2;
+    const wrapped = wrap180(newDeg);
+    const isA = target === "a1" || target === "a2";
+    const isOuter = target === "a1" || target === "b1";
+    const shouldLink =
+      respectLink && ((isA ? p2.linkA : p2.linkB) || state.shiftHeld);
+
+    if (isA) {
+      if (isOuter) {
+        const diff = wrapped - p2.a1;
+        p2.a1 = wrapped;
+        if (shouldLink) p2.a2 = wrap180(p2.a2 + diff);
+        if (Math.abs(p2.a1 - p2.lastAudioA1) >= 4) {
+          audio.playFilterClick(0.94);
+          p2.lastAudioA1 = p2.a1;
+        }
+      } else {
+        const diff = wrapped - p2.a2;
+        p2.a2 = wrapped;
+        if (shouldLink) p2.a1 = wrap180(p2.a1 + diff);
+        if (Math.abs(p2.a2 - p2.lastAudioA2) >= 4) {
+          audio.playFilterClick(1.14);
+          p2.lastAudioA2 = p2.a2;
+        }
+      }
+      p2.activeNode = "A";
+    } else {
+      if (isOuter) {
+        const diff = wrapped - p2.b1;
+        p2.b1 = wrapped;
+        if (shouldLink) p2.b2 = wrap180(p2.b2 + diff);
+        if (Math.abs(p2.b1 - p2.lastAudioB1) >= 4) {
+          audio.playFilterClick(0.98);
+          p2.lastAudioB1 = p2.b1;
+        }
+      } else {
+        const diff = wrapped - p2.b2;
+        p2.b2 = wrapped;
+        if (shouldLink) p2.b1 = wrap180(p2.b1 + diff);
+        if (Math.abs(p2.b2 - p2.lastAudioB2) >= 4) {
+          audio.playFilterClick(1.18);
+          p2.lastAudioB2 = p2.b2;
+        }
+      }
+      p2.activeNode = "B";
+    }
+    syncHUD();
+  }
+
+  function rotateNodeFilterBy(target, deltaDeg) {
+    const cur = state.p2[target];
+    setNodeFilter(target, cur + deltaDeg, true);
+  }
+
+  function hitTestPhase2(wx, wy) {
+    const nodes = [
+      { key: "A", cfg: P2_NODE_A, outer: "a1", inner: "a2", ang1: state.p2.a1, ang2: state.p2.a2 },
+      { key: "B", cfg: P2_NODE_B, outer: "b1", inner: "b2", ang1: state.p2.b1, ang2: state.p2.b2 },
+    ];
+    for (const n of nodes) {
+      // Check outer amber thumb-tab first
+      for (const offset of [0, 180]) {
+        const oa = (n.ang1 + offset) * DEG;
+        const ox = n.cfg.x + Math.cos(oa) * (P2_OUTER_R + 7);
+        const oy = n.cfg.y + Math.sin(oa) * (P2_OUTER_R + 7);
+        if (Math.hypot(wx - ox, wy - oy) <= 17) return n.outer;
+      }
+      // Check inner cyan diamond-tab
+      for (const offset of [0, 180]) {
+        const ia = (n.ang2 + offset) * DEG;
+        const ix = n.cfg.x + Math.cos(ia) * (P2_INNER_R + 3);
+        const iy = n.cfg.y + Math.sin(ia) * (P2_INNER_R + 3);
+        if (Math.hypot(wx - ix, wy - iy) <= 15) return n.inner;
+      }
+      const d = Math.hypot(wx - n.cfg.x, wy - n.cfg.y);
+      if (d >= P2_INNER_R + 10 && d <= P2_OUTER_R + 13) return n.outer;
+      if (d >= P2_CORE_R && d < P2_INNER_R + 10) return n.inner;
+      if (d < P2_CORE_R) return n.key === "A" ? "coreA" : "coreB";
+    }
+    if (Math.hypot(wx - P2_EXIT.x, wy - P2_EXIT.y) <= P2_EXIT.r + 6) {
+      return "exit";
+    }
+    return null;
+  }
+
   function triggerPulseScan() {
     audio.unlock();
-    const optics = computeOptics();
     state.scanPulse = 1;
+    if (state.phase === 2) {
+      const optA = computeNodeOptics(state.p2.a1, state.p2.a2, P2_NODE_A.axisDeg);
+      const optB = computeNodeOptics(state.p2.b1, state.p2.b2, P2_NODE_B.axisDeg);
+      const avg = (optA.signal + optB.signal) * 0.5;
+      audio.playScanPing(avg);
+      spawnSpark(
+        state.explorer.x,
+        state.explorer.y,
+        state.p2.bridgeActive ? "#6ee7b7" : "#63e2ff",
+        state.p2.bridgeActive ? 12 : 7,
+        44
+      );
+      if (state.p2.bridgeActive) {
+        spawnSpark(P2_EXIT.x, P2_EXIT.y, "#6ee7b7", 8, 36);
+      }
+      return;
+    }
+
+    const optics = computeOptics();
     audio.playScanPing(optics.stressSignal);
 
     if (optics.stressSignal >= 0.55) {
@@ -802,11 +1000,30 @@
     }
   }
 
+  function setPhase(phaseNum) {
+    state.phase = phaseNum === 1 ? 1 : 2;
+    elBtnPhase1.classList.toggle("is-active", state.phase === 1);
+    elBtnPhase2.classList.toggle("is-active", state.phase === 2);
+    elBtnPhase1.setAttribute("aria-selected", String(state.phase === 1));
+    elBtnPhase2.setAttribute("aria-selected", String(state.phase === 2));
+
+    elHudPhase1.classList.toggle("hidden", state.phase !== 1);
+    elHudPhase2.classList.toggle("hidden", state.phase !== 2);
+
+    if (state.phase === 1) {
+      elPhaseTag.textContent = "PHASE I";
+      elPhaseTitle.textContent = "Filter Introduction";
+      document.title = "Horology — Phase I: Filter Introduction";
+    } else {
+      elPhaseTag.textContent = "PHASE II";
+      elPhaseTitle.textContent = "Twin Polariscope Nodes";
+      document.title = "Horology — Phase II: Twin Polariscope Nodes";
+    }
+    resetPhase();
+  }
+
   function resetPhase() {
     audio.unlock();
-    state.f1 = START_F1;
-    state.f2 = START_F2;
-    state.linked = false;
     state.phaseElapsed = 0;
     state.lockProgress = 0;
     state.completed = false;
@@ -816,16 +1033,51 @@
     state.scanPulse = 0;
     state.scanBoost = 0;
     state.completionFlash = 0;
-    state.explorer.x = -178;
-    state.explorer.y = 4;
-    state.explorer.vx = 0;
-    state.explorer.vy = 0;
-    state.explorer.target = null;
-    state.explorer.facing = 0;
     state.particles.length = 0;
-    elBtnLink.classList.remove("is-active");
-    elBtnLink.setAttribute("aria-pressed", "false");
-    elLinkLabel.textContent = "LINK";
+    state.dragTarget = null;
+    state.hoverTarget = null;
+
+    if (state.phase === 1) {
+      state.f1 = START_F1;
+      state.f2 = START_F2;
+      state.linked = false;
+      state.explorer.x = -178;
+      state.explorer.y = 4;
+      state.explorer.vx = 0;
+      state.explorer.vy = 0;
+      state.explorer.target = null;
+      state.explorer.facing = 0;
+      elBtnLink.classList.remove("is-active");
+      elBtnLink.setAttribute("aria-pressed", "false");
+      elLinkLabel.textContent = "LINK";
+    } else {
+      const p2 = state.p2;
+      p2.activeNode = "A";
+      p2.a1 = P2_NODE_A.start1;
+      p2.a2 = P2_NODE_A.start2;
+      p2.b1 = P2_NODE_B.start1;
+      p2.b2 = P2_NODE_B.start2;
+      p2.linkA = false;
+      p2.linkB = false;
+      p2.alignedA = false;
+      p2.alignedB = false;
+      p2.bridgeActive = false;
+      p2.bridgeCharge = 0;
+      p2.irisOpen = 0;
+      p2.sealFlash = 0;
+      p2.lastAudioA1 = p2.a1;
+      p2.lastAudioA2 = p2.a2;
+      p2.lastAudioB1 = p2.b1;
+      p2.lastAudioB2 = p2.b2;
+      p2.exited = false;
+      state.explorer.x = 0;
+      state.explorer.y = 148;
+      state.explorer.vx = 0;
+      state.explorer.vy = 0;
+      state.explorer.target = null;
+      state.explorer.facing = -Math.PI / 2;
+    }
+
     elCompleteModal.classList.add("hidden");
     syncHUD();
   }
@@ -842,25 +1094,114 @@
     state.completionFlash = 1;
     audio.playPhaseComplete();
 
-    // Burst golden sparks along the entire illuminated stress line
-    for (let i = 0; i < stressSamples.length; i += 2) {
-      const p = stressSamples[i];
-      spawnSpark(p.x, p.y, i % 4 === 0 ? "#ffffff" : "#ffd875", 3, 62);
+    if (state.phase === 1) {
+      // Burst golden sparks along the entire illuminated stress line
+      for (let i = 0; i < stressSamples.length; i += 2) {
+        const p = stressSamples[i];
+        spawnSpark(p.x, p.y, i % 4 === 0 ? "#ffffff" : "#ffd875", 3, 62);
+      }
+      elCompleteEyebrow.textContent = "PHASE I COMPLETE";
+      elCompleteTitle.textContent = "Stress Line Illuminated";
+      elCompleteDesc.textContent =
+        "Under crossed polarizers, internal strain in the sapphire bridge splits light into glowing photoelastic fringes — exposing the hidden fracture axis for the mechanical explorer.";
+      elStat1Label.textContent = "CROSS ANGLE";
+      elStat2Label.textContent = "PEAK SIGNAL";
+      elStatDelta.textContent = `${Math.round(optics.delta)}°`;
+      elStatSignal.textContent = `${Math.round(Math.max(state.peakSignal, optics.stressSignal) * 100)}%`;
+      elStatTime.textContent = formatTime(state.phaseElapsed);
+      elBtnReplay.textContent = "Next: Phase II";
+    } else {
+      spawnSpark(P2_EXIT.x, P2_EXIT.y, "#6ee7b7", 24, 78);
+      spawnSpark(P2_EXIT.x, P2_EXIT.y, "#ffe596", 16, 60);
+      elCompleteEyebrow.textContent = "PHASE II COMPLETE";
+      elCompleteTitle.textContent = "Exit Iris Unlocked";
+      elCompleteDesc.textContent =
+        "Both polariscope nodes locked into optical resonance, energizing the sapphire bridge and opening the brass iris hatch so the mechanical explorer could pass through.";
+      elStat1Label.textContent = "NODE A Δ";
+      elStat2Label.textContent = "NODE B Δ";
+      elStatDelta.textContent = `${Math.round(optics.deltaA)}°`;
+      elStatSignal.textContent = `${Math.round(optics.deltaB)}°`;
+      elStatTime.textContent = formatTime(state.phaseElapsed);
+      elBtnReplay.textContent = "Replay Phase II";
     }
-
-    elStatDelta.textContent = `${Math.round(optics.delta)}°`;
-    elStatSignal.textContent = `${Math.round(Math.max(state.peakSignal, optics.stressSignal) * 100)}%`;
-    elStatTime.textContent = formatTime(state.phaseElapsed);
 
     setTimeout(() => {
       if (state.completed && !state.freeInspect) {
         elCompleteModal.classList.remove("hidden");
       }
-    }, 850);
+    }, 750);
   }
 
   // Update DOM HUD readouts
   function syncHUD() {
+    if (state.phase === 2) {
+      const p2 = state.p2;
+      const optA = computeNodeOptics(p2.a1, p2.a2, P2_NODE_A.axisDeg);
+      const optB = computeNodeOptics(p2.b1, p2.b2, P2_NODE_B.axisDeg);
+      const pctA = Math.round(optA.signal * 100);
+      const pctB = Math.round(optB.signal * 100);
+
+      elReadoutA1.textContent = `${Math.round(p2.a1)}°`;
+      elReadoutA2.textContent = `${Math.round(p2.a2)}°`;
+      elReadoutB1.textContent = `${Math.round(p2.b1)}°`;
+      elReadoutB2.textContent = `${Math.round(p2.b2)}°`;
+      if (document.activeElement !== elSliderA1) elSliderA1.value = String(Math.round(p2.a1));
+      if (document.activeElement !== elSliderA2) elSliderA2.value = String(Math.round(p2.a2));
+      if (document.activeElement !== elSliderB1) elSliderB1.value = String(Math.round(p2.b1));
+      if (document.activeElement !== elSliderB2) elSliderB2.value = String(Math.round(p2.b2));
+
+      elDeltaA.textContent = `Δ ${Math.round(optA.delta)}°`;
+      elDeltaB.textContent = `Δ ${Math.round(optB.delta)}°`;
+      elDeltaA.classList.toggle("is-good", optA.isCrossed);
+      elDeltaB.classList.toggle("is-good", optB.isCrossed);
+
+      elStatusA.textContent = p2.alignedA ? "ALIGNED" : `${pctA}%`;
+      elStatusB.textContent = p2.alignedB ? "ALIGNED" : `${pctB}%`;
+      elMeterA.style.width = `${pctA}%`;
+      elMeterB.style.width = `${pctB}%`;
+
+      elCardA.classList.toggle("is-selected", p2.activeNode === "A");
+      elCardB.classList.toggle("is-selected", p2.activeNode === "B");
+      elCardA.classList.toggle("is-aligned", p2.alignedA);
+      elCardB.classList.toggle("is-aligned", p2.alignedB);
+
+      const effLinkA = p2.linkA || state.shiftHeld;
+      const effLinkB = p2.linkB || state.shiftHeld;
+      elBtnLinkA.classList.toggle("is-active", effLinkA);
+      elBtnLinkB.classList.toggle("is-active", effLinkB);
+      elBtnLinkA.setAttribute("aria-pressed", String(p2.linkA));
+      elBtnLinkB.setAttribute("aria-pressed", String(p2.linkB));
+
+      elChipA.classList.toggle("is-on", p2.alignedA);
+      elChipB.classList.toggle("is-on", p2.alignedB);
+      elChipBridge.classList.toggle("is-gold", p2.bridgeActive);
+      elChipExit.classList.toggle("is-on", p2.irisOpen > 0.7);
+
+      elObjectiveBanner.classList.toggle("is-crossed", (p2.alignedA || p2.alignedB) && !p2.bridgeActive);
+      elObjectiveBanner.classList.toggle("is-locked", p2.bridgeActive || state.completed);
+
+      if (state.completed) {
+        elObjectiveText.textContent =
+          "Phase II complete — explorer escaped through the unlocked iris! Replay or inspect freely.";
+      } else if (p2.irisOpen > 0.7) {
+        elObjectiveText.textContent =
+          "Bridge active & Exit Iris unlocked! Walk or click the glowing north portal to escape.";
+      } else if (p2.bridgeActive) {
+        elObjectiveText.textContent =
+          "Both nodes aligned! Energizing sapphire bridge and opening the exit iris…";
+      } else if (p2.alignedA && !p2.alignedB) {
+        elObjectiveText.textContent =
+          "Node A aligned! Now cross & tune Node B's separate filters to power the bridge.";
+      } else if (!p2.alignedA && p2.alignedB) {
+        elObjectiveText.textContent =
+          "Node B aligned! Now cross & tune Node A's separate filters to power the bridge.";
+      } else {
+        elObjectiveText.textContent =
+          "Align both polariscope nodes (A & B) to activate the sapphire bridge and unlock the exit.";
+      }
+      return;
+    }
+
     const optics = computeOptics();
     const f1r = Math.round(state.f1);
     const f2r = Math.round(state.f2);
@@ -869,8 +1210,13 @@
 
     elReadoutF1.textContent = `${f1r}°`;
     elReadoutF2.textContent = `${f2r}°`;
-    elSliderF1.value = String(f1r);
-    elSliderF2.value = String(f2r);
+    if (document.activeElement !== elSliderF1) elSliderF1.value = String(f1r);
+    if (document.activeElement !== elSliderF2) elSliderF2.value = String(f2r);
+
+    const effectiveLinked = state.linked || state.shiftHeld;
+    elBtnLink.classList.toggle("is-active", effectiveLinked);
+    elBtnLink.setAttribute("aria-pressed", String(state.linked));
+    elLinkLabel.textContent = effectiveLinked ? "LINKED" : "LINK";
 
     elReadoutDelta.textContent = `${deltar}°`;
     elReadoutSignal.textContent = `${sigPct}%`;
@@ -885,7 +1231,7 @@
 
     if (state.completed) {
       elObjectiveText.textContent =
-        "Phase I complete — stress line illuminated! Keep rotating the filters to inspect the photoelastic field.";
+        "Phase I complete — stress line illuminated! Keep rotating the filters or advance to Phase II.";
     } else if (optics.stressSignal >= LOCK_THRESHOLD) {
       elObjectiveText.textContent =
         state.explorer.nearStress
@@ -917,12 +1263,21 @@
       audio.playWatchTick(tickStep % 2 === 1);
     }
 
-    // Keyboard rotation for Filter I (Q/E) and Filter II (Z/C)
-    const rotSpeed = 62 * dt; // deg/s
-    if (state.keys.has("KeyQ")) rotateFilterBy(1, -rotSpeed);
-    if (state.keys.has("KeyE")) rotateFilterBy(1, rotSpeed);
-    if (state.keys.has("KeyZ")) rotateFilterBy(2, -rotSpeed);
-    if (state.keys.has("KeyC")) rotateFilterBy(2, rotSpeed);
+    // Keyboard rotation for filters (Phase I: F1/F2, Phase II: active node A/B)
+    const rotSpeed = 64 * dt; // deg/s
+    if (state.phase === 1) {
+      if (state.keys.has("KeyQ")) rotateFilterBy(1, -rotSpeed);
+      if (state.keys.has("KeyE")) rotateFilterBy(1, rotSpeed);
+      if (state.keys.has("KeyZ")) rotateFilterBy(2, -rotSpeed);
+      if (state.keys.has("KeyC")) rotateFilterBy(2, rotSpeed);
+    } else {
+      const outer = state.p2.activeNode === "A" ? "a1" : "b1";
+      const inner = state.p2.activeNode === "A" ? "a2" : "b2";
+      if (state.keys.has("KeyQ")) rotateNodeFilterBy(outer, -rotSpeed);
+      if (state.keys.has("KeyE")) rotateNodeFilterBy(outer, rotSpeed);
+      if (state.keys.has("KeyZ")) rotateNodeFilterBy(inner, -rotSpeed);
+      if (state.keys.has("KeyC")) rotateNodeFilterBy(inner, rotSpeed);
+    }
 
     // Update mechanical explorer movement
     const ex = state.explorer;
@@ -962,8 +1317,25 @@
     ex.x += ex.vx * dt;
     ex.y += ex.vy * dt;
 
-    // Keep explorer safely inside the watch mainplate
+    // Keep explorer safely inside the watch mainplate (and Phase II bridge bounds)
     const rMax = R_PLATE - 44;
+    if (state.phase === 2) {
+      const p2 = state.p2;
+      if (!p2.bridgeActive) {
+        // Explorer stays on the southern deck while bridge is dormant
+        if (ex.y < 84) {
+          ex.y = 84;
+          if (ex.vy < 0) ex.vy = 0;
+          p2.sealFlash = 0.85;
+        }
+      } else {
+        // Once active, guide explorer cleanly through the vertical bridge corridor
+        if (ex.y < 86 && ex.y > -128 && Math.abs(ex.x) > 25) {
+          ex.x = ex.x > 0 ? 25 : -25;
+          ex.vx *= 0.2;
+        }
+      }
+    }
     const rEx = Math.hypot(ex.x, ex.y);
     if (rEx > rMax) {
       ex.x = (ex.x / rEx) * rMax;
@@ -996,39 +1368,107 @@
       ex.keySpin += dt * 0.9;
     }
 
-    ex.onBridge = Math.abs(ex.x) < BRIDGE_HALF_W && Math.abs(ex.y) < 48;
-    const dStress = distToStressCurve(ex.x, ex.y);
-    ex.nearStress = dStress < 42;
+    if (state.phase === 2) {
+      const p2 = state.p2;
+      const optA = computeNodeOptics(p2.a1, p2.a2, P2_NODE_A.axisDeg);
+      const optB = computeNodeOptics(p2.b1, p2.b2, P2_NODE_B.axisDeg);
 
-    const optics = computeOptics();
-    audio.updateResonance(optics.stressSignal);
-
-    const interest = ex.nearStress ? optics.stressSignal : optics.stressSignal * 0.25;
-    ex.loupeRaise = lerp(ex.loupeRaise, interest, Math.min(1, dt * 6));
-
-    // Lock progress when stress line is brightly highlighted
-    if (!state.completed) {
-      if (optics.stressSignal > state.peakSignal) {
-        state.peakSignal = optics.stressSignal;
-        state.bestDelta = optics.delta;
+      const wasA = p2.alignedA;
+      const wasB = p2.alignedB;
+      if (!p2.alignedA && optA.signal >= P2_LOCK_ON) {
+        p2.alignedA = true;
+        audio.playNodeLock(p2.alignedB);
+        spawnSpark(P2_NODE_A.x, P2_NODE_A.y, "#6ee7b7", 18, 56);
+      } else if (p2.alignedA && optA.signal < P2_LOCK_OFF) {
+        p2.alignedA = false;
       }
-      if (optics.stressSignal >= LOCK_THRESHOLD) {
-        // Explorer inspecting the bridge accelerates lock subtly!
-        const mult = ex.nearStress ? 1.55 : 1.0;
-        state.lockProgress = clamp(
-          state.lockProgress + (dt * mult) / LOCK_DURATION,
-          0,
-          1
-        );
-        if (Math.random() < 0.35) {
-          const sample = stressSamples[Math.floor(Math.random() * stressSamples.length)];
-          spawnSpark(sample.x, sample.y, "#ffe596", 1, 20);
+
+      if (!p2.alignedB && optB.signal >= P2_LOCK_ON) {
+        p2.alignedB = true;
+        audio.playNodeLock(p2.alignedA);
+        spawnSpark(P2_NODE_B.x, P2_NODE_B.y, "#6ee7b7", 18, 56);
+      } else if (p2.alignedB && optB.signal < P2_LOCK_OFF) {
+        p2.alignedB = false;
+      }
+
+      const bothNow = p2.alignedA && p2.alignedB;
+      if (bothNow && !p2.bridgeActive) {
+        p2.bridgeActive = true;
+        audio.playBridgeActivate();
+        spawnSpark(0, -12, "#ffe08a", 20, 68);
+        spawnSpark(-40, -12, "#6ee7b7", 10, 44);
+        spawnSpark(40, -12, "#6ee7b7", 10, 44);
+      } else if (!bothNow && p2.bridgeActive && !state.completed) {
+        p2.bridgeActive = false;
+      }
+
+      // Smoothly charge bridge and spiral open exit iris
+      if (p2.bridgeActive) {
+        p2.bridgeCharge = clamp(p2.bridgeCharge + dt * 1.35, 0, 1);
+      } else if (!state.completed) {
+        p2.bridgeCharge = Math.max(0, p2.bridgeCharge - dt * 1.1);
+      }
+      if (p2.bridgeCharge > 0.65) {
+        p2.irisOpen = clamp(p2.irisOpen + dt * 1.25, 0, 1);
+      } else if (!state.completed) {
+        p2.irisOpen = Math.max(0, p2.irisOpen - dt * 1.15);
+      }
+      p2.sealFlash = Math.max(0, p2.sealFlash - dt * 2.2);
+
+      ex.onBridge = p2.bridgeActive && Math.abs(ex.x) < 36 && ex.y > P2_BRIDGE_TOP && ex.y < P2_BRIDGE_BOT;
+      ex.nearStress = ex.onBridge;
+      const avgSig = (optA.signal + optB.signal) * 0.5;
+      audio.updateResonance(Math.max(avgSig, p2.bridgeCharge * 0.85));
+      ex.loupeRaise = lerp(ex.loupeRaise, p2.bridgeActive ? 0.85 : avgSig * 0.5, Math.min(1, dt * 6));
+
+      if (wasA !== p2.alignedA || wasB !== p2.alignedB) {
+        syncHUD();
+      }
+
+      // Complete Phase II when explorer walks into the unlocked Exit Iris!
+      if (
+        !state.completed &&
+        p2.irisOpen > 0.7 &&
+        Math.hypot(ex.x - P2_EXIT.x, ex.y - P2_EXIT.y) <= P2_EXIT.r - 4
+      ) {
+        p2.exited = true;
+        completePhase({ deltaA: optA.delta, deltaB: optB.delta });
+      }
+    } else {
+      ex.onBridge = Math.abs(ex.x) < BRIDGE_HALF_W && Math.abs(ex.y) < 48;
+      const dStress = distToStressCurve(ex.x, ex.y);
+      ex.nearStress = dStress < 42;
+
+      const optics = computeOptics();
+      audio.updateResonance(optics.stressSignal);
+
+      const interest = ex.nearStress ? optics.stressSignal : optics.stressSignal * 0.25;
+      ex.loupeRaise = lerp(ex.loupeRaise, interest, Math.min(1, dt * 6));
+
+      // Lock progress when stress line is brightly highlighted
+      if (!state.completed) {
+        if (optics.stressSignal > state.peakSignal) {
+          state.peakSignal = optics.stressSignal;
+          state.bestDelta = optics.delta;
         }
-        if (state.lockProgress >= 1) {
-          completePhase(optics);
+        if (optics.stressSignal >= LOCK_THRESHOLD) {
+          // Explorer inspecting the bridge accelerates lock subtly!
+          const mult = ex.nearStress ? 1.55 : 1.0;
+          state.lockProgress = clamp(
+            state.lockProgress + (dt * mult) / LOCK_DURATION,
+            0,
+            1
+          );
+          if (Math.random() < 0.35) {
+            const sample = stressSamples[Math.floor(Math.random() * stressSamples.length)];
+            spawnSpark(sample.x, sample.y, "#ffe596", 1, 20);
+          }
+          if (state.lockProgress >= 1) {
+            completePhase(optics);
+          }
+        } else {
+          state.lockProgress = Math.max(0, state.lockProgress - dt * 0.65);
         }
-      } else {
-        state.lockProgress = Math.max(0, state.lockProgress - dt * 0.65);
       }
     }
 
@@ -1220,14 +1660,14 @@
     }
     c.restore();
 
-    // Small engraved bezel label on outer crescent
+    // Small engraved bezel label tucked cleanly inside the exclusive outer crescent
     c.save();
     c.font = "700 10px 'Segoe UI', system-ui, sans-serif";
     c.textAlign = "center";
     c.textBaseline = "middle";
-    const lx = tint === "amber" ? -FILTER_RADIUS + 40 : FILTER_RADIUS - 40;
-    const ly = -126;
-    c.fillStyle = tint === "amber" ? "rgba(255,222,148,0.82)" : "rgba(148,236,255,0.82)";
+    const lx = tint === "amber" ? -128 : 128;
+    const ly = -104;
+    c.fillStyle = tint === "amber" ? "rgba(255,222,148,0.88)" : "rgba(148,236,255,0.88)";
     c.fillText(labelText, lx, ly);
     c.restore();
 
@@ -1587,6 +2027,578 @@
     }
   }
 
+  // Draw a curved quartz optical conduit linking a polariscope node to the bridge socket
+  function drawOpticalConduit(c, x1, y1, x2, y2, energized, signal) {
+    c.save();
+    // Outer brass tube shadow
+    c.lineCap = "round";
+    c.beginPath();
+    c.moveTo(x1, y1);
+    c.lineTo(x2, y2);
+    c.strokeStyle = "rgba(0,0,0,0.52)";
+    c.lineWidth = 14;
+    c.stroke();
+
+    // Brass collar housing
+    c.strokeStyle = energized ? "#e5be66" : "#6e5122";
+    c.lineWidth = 10;
+    c.stroke();
+
+    // Inner smoked quartz glass channel
+    c.strokeStyle = energized ? "#0a2a24" : "#121622";
+    c.lineWidth = 6.2;
+    c.stroke();
+
+    // Luminous optical beam flowing into the bridge socket
+    if (signal > 0.14 || energized) {
+      const alpha = energized ? 0.96 : clamp(signal * 0.72, 0, 0.75);
+      c.save();
+      c.strokeStyle = energized
+        ? `rgba(110, 240, 192, ${alpha})`
+        : `rgba(99, 226, 255, ${alpha * 0.75})`;
+      c.lineWidth = energized ? 4.4 : 2.6;
+      c.shadowColor = energized ? "#6ee7b7" : "#63e2ff";
+      c.shadowBlur = energized ? 16 : 8;
+      c.stroke();
+
+      // Travelling energy pulse beads
+      const dir = x2 > x1 ? 1 : -1;
+      for (let i = 0; i < 2; i++) {
+        const pt = ((state.time * (energized ? 1.55 : 0.7) + i * 0.5) % 1);
+        const px = lerp(x1, x2, pt);
+        const py = lerp(y1, y2, pt);
+        c.beginPath();
+        c.arc(px + dir * 0.1, py, energized ? 3.2 : 2.0, 0, Math.PI * 2);
+        c.fillStyle = energized ? "#fff6cc" : "#d0f8ff";
+        c.fill();
+      }
+      c.restore();
+    }
+    c.restore();
+  }
+
+  // Draw one Phase II polariscope node with separate rotating outer (amber) & inner (cyan) filters
+  function drawPolariscopeNode(c, cfg, ang1, ang2, opt, aligned, isSelected, hoverTarget, dragTarget) {
+    c.save();
+    c.translate(cfg.x, cfg.y);
+
+    // Selection halo for keyboard-focused node
+    if (isSelected && !aligned) {
+      c.save();
+      c.beginPath();
+      c.arc(0, 0, P2_OUTER_R + 13, 0, Math.PI * 2);
+      c.strokeStyle = `rgba(255, 220, 128, ${0.26 + 0.12 * Math.sin(state.time * 4)})`;
+      c.lineWidth = 2;
+      c.setLineDash([7, 5]);
+      c.stroke();
+      c.setLineDash([]);
+      c.restore();
+    }
+
+    // Drop shadow beneath turret
+    c.save();
+    c.beginPath();
+    c.arc(0, 5, P2_OUTER_R + 5, 0, Math.PI * 2);
+    c.fillStyle = "rgba(0,0,0,0.48)";
+    c.filter = "blur(8px)";
+    c.fill();
+    c.restore();
+
+    // Central crystal core housing
+    c.save();
+    c.beginPath();
+    c.arc(0, 0, P2_OUTER_R, 0, Math.PI * 2);
+    c.fillStyle = "#16141a";
+    c.fill();
+    c.restore();
+
+    // Crystal core optics (Malus's law dark-field + photoelastic stress glyph!)
+    c.save();
+    c.beginPath();
+    c.arc(0, 0, P2_CORE_R, 0, Math.PI * 2);
+    c.clip();
+
+    // Warm base backlight fading into deep indigo dark-field as filters cross
+    const bright = opt.bgTransmission;
+    const coreBg = c.createRadialGradient(0, 0, 3, 0, 0, P2_CORE_R);
+    if (bright > 0.25) {
+      coreBg.addColorStop(0, `rgba(255, 228, 162, ${0.28 + bright * 0.42})`);
+      coreBg.addColorStop(1, `rgba(82, 56, 22, ${0.72})`);
+    } else {
+      coreBg.addColorStop(0, "#121833");
+      coreBg.addColorStop(1, "#060812");
+    }
+    c.fillStyle = coreBg;
+    c.fillRect(-P2_CORE_R, -P2_CORE_R, P2_CORE_R * 2, P2_CORE_R * 2);
+
+    // Rainbow photoelastic rosettes blooming as the two node filters cross
+    if (opt.fringeIntensity > 0.04) {
+      c.save();
+      c.globalCompositeOperation = "screen";
+      c.globalAlpha = opt.fringeIntensity * 0.85;
+      c.rotate(cfg.axisDeg * DEG);
+      const rg1 = c.createRadialGradient(0, -14, 1, 0, -14, 18);
+      rg1.addColorStop(0, "#fff2a8");
+      rg1.addColorStop(0.45, "#ff4d94");
+      rg1.addColorStop(0.8, "#45d9ff");
+      rg1.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = rg1;
+      c.beginPath();
+      c.arc(0, -14, 18, 0, Math.PI * 2);
+      c.fill();
+
+      const rg2 = c.createRadialGradient(0, 14, 1, 0, 14, 18);
+      rg2.addColorStop(0, "#fff2a8");
+      rg2.addColorStop(0.45, "#ff4d94");
+      rg2.addColorStop(0.8, "#45d9ff");
+      rg2.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = rg2;
+      c.beginPath();
+      c.arc(0, 14, 18, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    // Internal etched principal stress filament (glows bright gold/emerald when tuned!)
+    c.save();
+    c.rotate(cfg.axisDeg * DEG);
+    const sig = opt.signal;
+    c.beginPath();
+    c.moveTo(-24, 0);
+    c.lineTo(24, 0);
+    c.strokeStyle = aligned
+      ? "#b5ffe0"
+      : sig > 0.45
+      ? `rgba(255, 224, 132, ${0.4 + sig * 0.6})`
+      : `rgba(200, 226, 255, ${0.22 + opt.crossFactor * 0.25})`;
+    c.lineWidth = aligned ? 4.2 : 1.6 + sig * 2.4;
+    if (sig > 0.4 || aligned) {
+      c.shadowColor = aligned ? "#6ee7b7" : "#ffd166";
+      c.shadowBlur = aligned ? 14 : 10;
+    }
+    c.lineCap = "round";
+    c.stroke();
+
+    // Subtle target resonance ticks perpendicular to core rim
+    if (aligned) {
+      c.strokeStyle = "#6ee7b7";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, 0, P2_CORE_R - 4, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.restore();
+
+    // Fine parallel grating lines from outer polarizer (amber)
+    c.save();
+    c.rotate(ang1 * DEG);
+    c.strokeStyle = "rgba(255, 214, 130, 0.16)";
+    c.lineWidth = 1;
+    for (let y = -P2_CORE_R; y <= P2_CORE_R; y += 8) {
+      c.beginPath();
+      c.moveTo(-P2_CORE_R, y);
+      c.lineTo(P2_CORE_R, y);
+      c.stroke();
+    }
+    c.restore();
+
+    // Fine parallel grating lines from inner analyzer (cyan)
+    c.save();
+    c.rotate(ang2 * DEG);
+    c.strokeStyle = "rgba(116, 232, 255, 0.16)";
+    c.lineWidth = 1;
+    for (let y = -P2_CORE_R; y <= P2_CORE_R; y += 8) {
+      c.beginPath();
+      c.moveTo(-P2_CORE_R, y);
+      c.lineTo(P2_CORE_R, y);
+      c.stroke();
+    }
+    c.restore();
+
+    c.restore(); // end core clip
+
+    // --- Inner rotating cyan analyzer ring ---
+    const innerHover =
+      hoverTarget === (cfg.id === "A" ? "a2" : "b2") ||
+      dragTarget === (cfg.id === "A" ? "a2" : "b2");
+    if (innerHover) {
+      c.beginPath();
+      c.arc(0, 0, P2_INNER_R, 0, Math.PI * 2);
+      c.strokeStyle = "rgba(99, 226, 255, 0.36)";
+      c.lineWidth = 14;
+      c.stroke();
+    }
+    c.beginPath();
+    c.arc(0, 0, P2_INNER_R, 0, Math.PI * 2);
+    c.strokeStyle = "#2b6c82";
+    c.lineWidth = 10;
+    c.stroke();
+    c.beginPath();
+    c.arc(0, 0, P2_INNER_R, 0, Math.PI * 2);
+    c.strokeStyle = aligned ? "#9cf5d0" : "#96eeff";
+    c.lineWidth = 1.6;
+    c.stroke();
+
+    c.save();
+    c.rotate(ang2 * DEG);
+    for (let i = 0; i < 18; i++) {
+      const ta = (i / 18) * Math.PI * 2;
+      const major = i % 9 === 0;
+      c.beginPath();
+      c.moveTo(Math.cos(ta) * (P2_INNER_R - 4), Math.sin(ta) * (P2_INNER_R - 4));
+      c.lineTo(Math.cos(ta) * (P2_INNER_R + 4), Math.sin(ta) * (P2_INNER_R + 4));
+      c.strokeStyle = major ? "#e2fbff" : "rgba(155, 238, 255, 0.48)";
+      c.lineWidth = major ? 2 : 1;
+      c.stroke();
+    }
+    // Two opposing cyan diamond grip tabs on inner ring
+    for (const side of [-1, 1]) {
+      c.save();
+      c.translate(side * P2_INNER_R, 0);
+      c.rotate(Math.PI / 4);
+      c.fillStyle = innerHover ? "#c4f9ff" : "#44b3d4";
+      c.fillRect(-5.5, -5.5, 11, 11);
+      c.strokeStyle = "#082430";
+      c.lineWidth = 1.2;
+      c.strokeRect(-5.5, -5.5, 11, 11);
+      c.restore();
+    }
+    c.restore();
+
+    // --- Outer rotating amber polarizer ring ---
+    const outerHover =
+      hoverTarget === (cfg.id === "A" ? "a1" : "b1") ||
+      dragTarget === (cfg.id === "A" ? "a1" : "b1");
+    if (outerHover) {
+      c.beginPath();
+      c.arc(0, 0, P2_OUTER_R, 0, Math.PI * 2);
+      c.strokeStyle = "rgba(255, 206, 108, 0.4)";
+      c.lineWidth = 15;
+      c.stroke();
+    }
+    c.beginPath();
+    c.arc(0, 0, P2_OUTER_R, 0, Math.PI * 2);
+    c.strokeStyle = aligned ? "#57c89c" : "#b8842e";
+    c.lineWidth = 10.5;
+    c.stroke();
+    c.beginPath();
+    c.arc(0, 0, P2_OUTER_R, 0, Math.PI * 2);
+    c.strokeStyle = aligned ? "#d6ffec" : "#fce09c";
+    c.lineWidth = 1.7;
+    c.stroke();
+
+    c.save();
+    c.rotate(ang1 * DEG);
+    for (let i = 0; i < 24; i++) {
+      const ta = (i / 24) * Math.PI * 2;
+      const major = i % 6 === 0;
+      c.beginPath();
+      c.moveTo(Math.cos(ta) * (P2_OUTER_R - 4.5), Math.sin(ta) * (P2_OUTER_R - 4.5));
+      c.lineTo(Math.cos(ta) * (P2_OUTER_R + 4.5), Math.sin(ta) * (P2_OUTER_R + 4.5));
+      c.strokeStyle = major ? "#fff4d2" : "rgba(255, 224, 152, 0.5)";
+      c.lineWidth = major ? 2 : 1;
+      c.stroke();
+    }
+    // Two opposing brass thumb tabs sticking outward
+    for (const side of [-1, 1]) {
+      c.save();
+      c.translate(side * (P2_OUTER_R + 6), 0);
+      c.fillStyle = outerHover ? "#fff0b8" : "#d9a243";
+      c.beginPath();
+      c.roundRect(-6, -9, 12, 18, 4);
+      c.fill();
+      c.strokeStyle = "#2b1b07";
+      c.lineWidth = 1.2;
+      c.stroke();
+      c.restore();
+    }
+    c.restore();
+
+    // Crisp node nameplate badge at bottom rim
+    c.save();
+    c.translate(0, P2_OUTER_R + 24);
+    c.fillStyle = aligned ? "rgba(18, 52, 40, 0.9)" : "rgba(24, 19, 14, 0.88)";
+    c.strokeStyle = aligned ? "#6ee7b7" : "rgba(226, 184, 102, 0.52)";
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.roundRect(-36, -11, 72, 22, 11);
+    c.fill();
+    c.stroke();
+    c.font = "700 10px 'Segoe UI', system-ui, sans-serif";
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.fillStyle = aligned ? "#9cf8d2" : "#f7ebd2";
+    c.fillText(aligned ? `NODE ${cfg.id} ✓` : `NODE ${cfg.id}`, 0, 0.5);
+    c.restore();
+
+    c.restore();
+  }
+
+  // Draw south brass starting deck platform
+  function drawStartPad(c) {
+    c.save();
+    c.translate(P2_START_PAD.x, P2_START_PAD.y);
+    const g = c.createRadialGradient(-10, -10, 4, 0, 0, P2_START_PAD.r);
+    g.addColorStop(0, "#7c5a27");
+    g.addColorStop(0.72, "#463116");
+    g.addColorStop(1, "#22170a");
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(0, 0, P2_START_PAD.r, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = "#d9ac56";
+    c.lineWidth = 2.4;
+    c.stroke();
+    c.strokeStyle = "rgba(255, 224, 152, 0.28)";
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(0, 0, P2_START_PAD.r - 8, 0, Math.PI * 2);
+    c.stroke();
+    c.font = "700 8.5px Georgia, serif";
+    c.textAlign = "center";
+    c.fillStyle = "rgba(244, 214, 146, 0.65)";
+    c.fillText("ENTRY", 0, 28);
+    c.restore();
+  }
+
+  // Draw Phase II vertical transparent sapphire bridge connecting Start Pad -> Exit Iris
+  function drawVerticalBridge(c, p2) {
+    const ch = p2.bridgeCharge;
+
+    // Contact shadow
+    c.save();
+    c.beginPath();
+    c.moveTo(-40, P2_BRIDGE_TOP);
+    c.lineTo(40, P2_BRIDGE_TOP);
+    c.bezierCurveTo(38, -50, 28, -32, 28, -12);
+    c.bezierCurveTo(28, 12, 38, 36, 40, P2_BRIDGE_BOT);
+    c.lineTo(-40, P2_BRIDGE_BOT);
+    c.bezierCurveTo(-38, 36, -28, 12, -28, -12);
+    c.bezierCurveTo(-28, -32, -38, -50, -40, P2_BRIDGE_TOP);
+    c.closePath();
+
+    // Subtle dark backing shadow
+    c.save();
+    c.translate(0, 6);
+    c.fillStyle = "rgba(0,0,0,0.48)";
+    c.filter = "blur(7px)";
+    c.fill();
+    c.restore();
+
+    // Translucent crystal fill
+    const bg = c.createLinearGradient(0, P2_BRIDGE_BOT, 0, P2_BRIDGE_TOP);
+    if (ch > 0.05) {
+      bg.addColorStop(0, `rgba(98, 232, 198, ${0.14 + ch * 0.24})`);
+      bg.addColorStop(0.5, `rgba(110, 224, 255, ${0.16 + ch * 0.28})`);
+      bg.addColorStop(1, `rgba(255, 220, 122, ${0.16 + ch * 0.3})`);
+    } else {
+      bg.addColorStop(0, "rgba(120, 146, 175, 0.14)");
+      bg.addColorStop(1, "rgba(80, 102, 130, 0.12)");
+    }
+    c.fillStyle = bg;
+    c.fill();
+
+    // Clip interior for photoelastic bands & dual stress rails
+    c.save();
+    c.clip();
+
+    // Cross-bridge structural chevron ribs (dim when dormant, luminous when active!)
+    for (let y = P2_BRIDGE_BOT - 18; y >= P2_BRIDGE_TOP + 16; y -= 22) {
+      const wave = 0.5 + 0.5 * Math.sin(state.time * 5.2 + y * 0.09);
+      c.beginPath();
+      c.moveTo(-36, y + 6);
+      c.lineTo(0, y - 5);
+      c.lineTo(36, y + 6);
+      c.strokeStyle =
+        ch > 0.1
+          ? `rgba(118, 245, 206, ${ch * (0.24 + wave * 0.42)})`
+          : "rgba(165, 192, 220, 0.14)";
+      c.lineWidth = ch > 0.1 ? 2.2 : 1.2;
+      c.stroke();
+    }
+
+    // Dual energized golden-cyan photoelastic stress rails!
+    if (ch > 0.05) {
+      c.save();
+      c.shadowColor = "#6ee7b7";
+      c.shadowBlur = 14 * ch;
+      for (const side of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(side * 22, P2_BRIDGE_BOT);
+        c.bezierCurveTo(side * 22, 32, side * 14, 12, side * 14, -12);
+        c.bezierCurveTo(side * 14, -36, side * 22, -56, side * 22, P2_BRIDGE_TOP);
+        c.strokeStyle = `rgba(255, 234, 162, ${ch * 0.9})`;
+        c.lineWidth = 1.8 + ch * 2.2;
+        c.stroke();
+      }
+      // Radiant center energy surge
+      c.beginPath();
+      c.moveTo(0, P2_BRIDGE_BOT);
+      c.lineTo(0, lerp(P2_BRIDGE_BOT, P2_BRIDGE_TOP, ch));
+      c.strokeStyle = `rgba(140, 255, 214, ${ch * 0.72})`;
+      c.lineWidth = 4;
+      c.stroke();
+      c.restore();
+    }
+
+    // Southern barrier seal bar while bridge is inactive
+    if (ch < 0.72) {
+      const sealAlpha = (1 - ch / 0.72) * (0.72 + p2.sealFlash * 0.28);
+      c.beginPath();
+      c.moveTo(-40, 86);
+      c.lineTo(40, 86);
+      c.strokeStyle =
+        p2.sealFlash > 0.05
+          ? `rgba(255, 118, 138, ${sealAlpha})`
+          : `rgba(255, 186, 98, ${sealAlpha * 0.78})`;
+      c.lineWidth = 4.5 + p2.sealFlash * 3;
+      c.setLineDash([7, 5]);
+      c.stroke();
+      c.setLineDash([]);
+    }
+
+    c.restore(); // end bridge clip
+
+    // Outer beveled sapphire border
+    c.strokeStyle =
+      ch > 0.5
+        ? `rgba(140, 255, 210, ${0.65 + ch * 0.35})`
+        : "rgba(182, 208, 235, 0.42)";
+    c.lineWidth = 2.6;
+    c.stroke();
+    c.restore();
+
+    // West & East ruby input sockets where optical conduits plug in!
+    drawRubyJewel(c, -36, -12, p2.alignedA ? 8 : 6.5);
+    drawRubyJewel(c, 36, -12, p2.alignedB ? 8 : 6.5);
+    if (p2.alignedA) {
+      c.save();
+      c.beginPath();
+      c.arc(-36, -12, 13 + Math.sin(state.time * 6) * 2, 0, Math.PI * 2);
+      c.strokeStyle = "rgba(110, 231, 183, 0.58)";
+      c.lineWidth = 2;
+      c.stroke();
+      c.restore();
+    }
+    if (p2.alignedB) {
+      c.save();
+      c.beginPath();
+      c.arc(36, -12, 13 + Math.sin(state.time * 6) * 2, 0, Math.PI * 2);
+      c.strokeStyle = "rgba(110, 231, 183, 0.58)";
+      c.lineWidth = 2;
+      c.stroke();
+      c.restore();
+    }
+  }
+
+  // Draw the north ornate 8-blade brass Exit Iris Gate
+  function drawExitIris(c, p2, isHovered) {
+    c.save();
+    c.translate(P2_EXIT.x, P2_EXIT.y);
+
+    const open = p2.irisOpen;
+
+    // Outer housing shadow
+    c.save();
+    c.beginPath();
+    c.arc(0, 4, P2_EXIT.r + 5, 0, Math.PI * 2);
+    c.fillStyle = "rgba(0,0,0,0.5)";
+    c.filter = "blur(8px)";
+    c.fill();
+    c.restore();
+
+    // Open portal glowing emerald & gold vortex underneath the blades
+    c.save();
+    c.beginPath();
+    c.arc(0, 0, P2_EXIT.r - 6, 0, Math.PI * 2);
+    c.clip();
+
+    const pg = c.createRadialGradient(0, 0, 2, 0, 0, P2_EXIT.r);
+    if (open > 0.05) {
+      pg.addColorStop(0, "#ffffff");
+      pg.addColorStop(0.28, "#7fffca");
+      pg.addColorStop(0.68, "#109e72");
+      pg.addColorStop(1, "#04291f");
+    } else {
+      pg.addColorStop(0, "#241e1c");
+      pg.addColorStop(1, "#0d0b0d");
+    }
+    c.fillStyle = pg;
+    c.fillRect(-P2_EXIT.r, -P2_EXIT.r, P2_EXIT.r * 2, P2_EXIT.r * 2);
+
+    // Interlocking 8-blade brass iris shutter that spirals open smoothly!
+    const blades = 8;
+    const pivotR = P2_EXIT.r - 4;
+    for (let i = 0; i < blades; i++) {
+      const a = (i / blades) * Math.PI * 2;
+      c.save();
+      c.rotate(a);
+      c.translate(pivotR, 0);
+      c.rotate(lerp(0.18, 1.38, open));
+      c.beginPath();
+      c.moveTo(0, -14);
+      c.lineTo(-pivotR * 1.15, -24);
+      c.lineTo(-pivotR * 1.15, 20);
+      c.lineTo(0, 14);
+      c.closePath();
+      c.fillStyle = i % 2 === 0 ? "#4c3921" : "#3a2c1b";
+      c.fill();
+      c.strokeStyle = open > 0.5 ? "rgba(140, 255, 206, 0.45)" : "rgba(226, 186, 108, 0.42)";
+      c.lineWidth = 1.2;
+      c.stroke();
+      c.restore();
+    }
+    c.restore(); // end portal clip
+
+    // Outer engraved brass rim
+    c.beginPath();
+    c.arc(0, 0, P2_EXIT.r, 0, Math.PI * 2);
+    c.strokeStyle =
+      open > 0.65
+        ? isHovered
+          ? "#c7ffe6"
+          : "#6ee7b7"
+        : "#b88635";
+    c.lineWidth = open > 0.65 ? 7.5 : 6.5;
+    if (open > 0.65) {
+      c.shadowColor = "#6ee7b7";
+      c.shadowBlur = isHovered ? 22 : 14;
+    }
+    c.stroke();
+    c.shadowBlur = 0;
+
+    c.beginPath();
+    c.arc(0, 0, P2_EXIT.r, 0, Math.PI * 2);
+    c.strokeStyle = open > 0.65 ? "#e6fff3" : "#fce09b";
+    c.lineWidth = 1.4;
+    c.stroke();
+
+    // Two lock ruby indicators flanking the exit hatch
+    drawRubyJewel(c, -P2_EXIT.r - 12, 0, 5.2);
+    drawRubyJewel(c, P2_EXIT.r + 12, 0, 5.2);
+    if (p2.alignedA) {
+      c.beginPath();
+      c.arc(-P2_EXIT.r - 12, 0, 9.5, 0, Math.PI * 2);
+      c.strokeStyle = "#6ee7b7";
+      c.lineWidth = 2;
+      c.stroke();
+    }
+    if (p2.alignedB) {
+      c.beginPath();
+      c.arc(P2_EXIT.r + 12, 0, 9.5, 0, Math.PI * 2);
+      c.strokeStyle = "#6ee7b7";
+      c.lineWidth = 2;
+      c.stroke();
+    }
+
+    // Label below/above iris
+    c.font = "700 9px Georgia, serif";
+    c.textAlign = "center";
+    c.fillStyle = open > 0.65 ? "#a8ffda" : "rgba(242, 210, 144, 0.72)";
+    c.fillText(open > 0.65 ? "EXIT · OPEN" : "EXIT · SEALED", 0, -P2_EXIT.r - 11);
+    c.restore();
+  }
+
   // Main frame render
   function render() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1607,7 +2619,7 @@
     ctx.scale(scale, scale);
 
     // 1. Static watch case & mainplate cache
-    ctx.drawImage(plateCache, -350, -350);
+    ctx.drawImage(plateCache, -410, -410);
 
     // Clip dynamic movement elements inside the recessed mainplate
     ctx.save();
@@ -1633,100 +2645,171 @@
     ctx.fillStyle = lampGrad;
     ctx.fillRect(-200, -200, 400, 400);
 
-    // 3. Optical Polarizer dark-field darkening inside the lens overlap (vesica piscis!)
-    //    When both filters are parallel (Δ=0°): clear warm light passes through.
-    //    When crossed (Δ=90°): deep indigo velvet dark-field makes the stress line pop!
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(F1_POS.x, F1_POS.y, FILTER_RADIUS, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.beginPath();
-    ctx.arc(F2_POS.x, F2_POS.y, FILTER_RADIUS, 0, Math.PI * 2);
-    ctx.clip();
+    if (state.phase === 2) {
+      const p2 = state.p2;
+      const optA = computeNodeOptics(p2.a1, p2.a2, P2_NODE_A.axisDeg);
+      const optB = computeNodeOptics(p2.b1, p2.b2, P2_NODE_B.axisDeg);
+      const p2Optics = {
+        crossFactor: p2.bridgeCharge,
+        stressSignal: p2.bridgeCharge,
+        isCrossed: p2.bridgeActive,
+      };
 
-    const extinction = 1 - optics.bgTransmission; // 0 parallel, 1 crossed
-    const overlapGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, 210);
-    if (extinction > 0.02) {
-      overlapGrad.addColorStop(0, `rgba(8, 12, 28, ${extinction * 0.84})`);
-      overlapGrad.addColorStop(1, `rgba(4, 6, 18, ${extinction * 0.90})`);
-      ctx.fillStyle = overlapGrad;
-      ctx.fillRect(-260, -260, 520, 520);
-    }
+      // Conduits connecting Node A & Node B to the vertical bridge sockets
+      drawOpticalConduit(ctx, P2_NODE_A.x + P2_OUTER_R - 2, P2_NODE_A.y, -38, -12, p2.alignedA, optA.signal);
+      drawOpticalConduit(ctx, P2_NODE_B.x - P2_OUTER_R + 2, P2_NODE_B.y, 38, -12, p2.alignedB, optB.signal);
 
-    // Subtle warm parallel transmission glow when uncrossed
-    if (optics.bgTransmission > 0.35) {
-      const bright = (optics.bgTransmission - 0.35) / 0.65;
-      ctx.fillStyle = `rgba(255, 224, 152, ${bright * 0.14})`;
-      ctx.fillRect(-260, -260, 520, 520);
-    }
-    ctx.restore();
+      // Start platform, vertical sapphire bridge, and north exit iris gate
+      drawStartPad(ctx);
+      drawVerticalBridge(ctx, p2);
+      drawExitIris(ctx, p2, state.hoverTarget === "exit");
 
-    // 4. Transparent Sapphire Bridge & Michel-Lévy photoelastic stress line
-    drawTransparentBridge(ctx, optics);
+      // Two separate rotatable polariscope nodes (A & B)
+      drawPolariscopeNode(
+        ctx,
+        P2_NODE_A,
+        p2.a1,
+        p2.a2,
+        optA,
+        p2.alignedA,
+        p2.activeNode === "A",
+        state.hoverTarget,
+        state.dragTarget
+      );
+      drawPolariscopeNode(
+        ctx,
+        P2_NODE_B,
+        p2.b1,
+        p2.b2,
+        optB,
+        p2.alignedB,
+        p2.activeNode === "B",
+        state.hoverTarget,
+        state.dragTarget
+      );
 
-    // 5. Floating brass-lit dust motes
-    for (const d of state.dust) {
-      const twinkle = 0.35 + 0.65 * Math.sin(state.time * 2 + d.phase);
-      ctx.fillStyle =
-        optics.stressSignal >= LOCK_THRESHOLD
-          ? `rgba(255, 232, 156, ${twinkle * 0.55})`
+      // Floating dust motes
+      for (const d of state.dust) {
+        const twinkle = 0.35 + 0.65 * Math.sin(state.time * 2 + d.phase);
+        ctx.fillStyle = p2.bridgeActive
+          ? `rgba(182, 255, 224, ${twinkle * 0.48})`
           : `rgba(255, 224, 168, ${twinkle * 0.32})`;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
-    // 6. Mechanical Explorer automaton walking across the watch interior & bridge
-    drawMechanicalExplorer(ctx, optics);
+      // Mechanical Explorer
+      if (!p2.exited) {
+        drawMechanicalExplorer(ctx, p2Optics);
+      }
 
-    // 7. Spark particles
-    for (const p of state.particles) {
-      const a = 1 - p.life / p.maxLife;
-      ctx.globalAlpha = a;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * a + 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // 8. Two rotatable polarizing cross-filters framing & overlapping the bridge
-    drawFilterLens(
-      ctx,
-      F1_POS.x,
-      F1_POS.y,
-      state.f1,
-      "amber",
-      state.hoverTarget === "f1",
-      state.dragTarget === "f1",
-      "FILTER I"
-    );
-    drawFilterLens(
-      ctx,
-      F2_POS.x,
-      F2_POS.y,
-      state.f2,
-      "cyan",
-      state.hoverTarget === "f2",
-      state.dragTarget === "f2",
-      "FILTER II"
-    );
-
-    // Subtle overlap lens rim shimmer when filters are crossed!
-    if (optics.isCrossed) {
+      // Spark particles
+      for (const p of state.particles) {
+        const a = 1 - p.life / p.maxLife;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * a + 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      // 3. Optical Polarizer dark-field darkening inside the lens overlap (vesica piscis!)
+      //    When both filters are parallel (Δ=0°): clear warm light passes through.
+      //    When crossed (Δ=90°): deep indigo velvet dark-field makes the stress line pop!
       ctx.save();
       ctx.beginPath();
-      ctx.arc(F1_POS.x, F1_POS.y, FILTER_RADIUS - 4, 0, Math.PI * 2);
+      ctx.arc(F1_POS.x, F1_POS.y, FILTER_RADIUS, 0, Math.PI * 2);
       ctx.clip();
       ctx.beginPath();
-      ctx.arc(F2_POS.x, F2_POS.y, FILTER_RADIUS - 4, 0, Math.PI * 2);
-      ctx.strokeStyle =
-        optics.stressSignal >= LOCK_THRESHOLD
-          ? "rgba(255, 224, 128, 0.55)"
-          : "rgba(110, 232, 255, 0.35)";
-      ctx.lineWidth = 3;
-      ctx.stroke();
+      ctx.arc(F2_POS.x, F2_POS.y, FILTER_RADIUS, 0, Math.PI * 2);
+      ctx.clip();
+
+      const extinction = 1 - optics.bgTransmission; // 0 parallel, 1 crossed
+      const overlapGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, 210);
+      if (extinction > 0.02) {
+        overlapGrad.addColorStop(0, `rgba(8, 12, 28, ${extinction * 0.84})`);
+        overlapGrad.addColorStop(1, `rgba(4, 6, 18, ${extinction * 0.90})`);
+        ctx.fillStyle = overlapGrad;
+        ctx.fillRect(-260, -260, 520, 520);
+      }
+
+      // Subtle warm parallel transmission glow when uncrossed
+      if (optics.bgTransmission > 0.35) {
+        const bright = (optics.bgTransmission - 0.35) / 0.65;
+        ctx.fillStyle = `rgba(255, 224, 152, ${bright * 0.14})`;
+        ctx.fillRect(-260, -260, 520, 520);
+      }
       ctx.restore();
+
+      // 4. Transparent Sapphire Bridge & Michel-Lévy photoelastic stress line
+      drawTransparentBridge(ctx, optics);
+
+      // 5. Floating brass-lit dust motes
+      for (const d of state.dust) {
+        const twinkle = 0.35 + 0.65 * Math.sin(state.time * 2 + d.phase);
+        ctx.fillStyle =
+          optics.stressSignal >= LOCK_THRESHOLD
+            ? `rgba(255, 232, 156, ${twinkle * 0.55})`
+            : `rgba(255, 224, 168, ${twinkle * 0.32})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6. Mechanical Explorer automaton walking across the watch interior & bridge
+      drawMechanicalExplorer(ctx, optics);
+
+      // 7. Spark particles
+      for (const p of state.particles) {
+        const a = 1 - p.life / p.maxLife;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * a + 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // 8. Two rotatable polarizing cross-filters framing & overlapping the bridge
+      drawFilterLens(
+        ctx,
+        F1_POS.x,
+        F1_POS.y,
+        state.f1,
+        "amber",
+        state.hoverTarget === "f1",
+        state.dragTarget === "f1",
+        "FILTER I"
+      );
+      drawFilterLens(
+        ctx,
+        F2_POS.x,
+        F2_POS.y,
+        state.f2,
+        "cyan",
+        state.hoverTarget === "f2",
+        state.dragTarget === "f2",
+        "FILTER II"
+      );
+
+      // Subtle overlap lens rim shimmer when filters are crossed!
+      if (optics.isCrossed) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(F1_POS.x, F1_POS.y, FILTER_RADIUS - 4, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.arc(F2_POS.x, F2_POS.y, FILTER_RADIUS - 4, 0, Math.PI * 2);
+        ctx.strokeStyle =
+          optics.stressSignal >= LOCK_THRESHOLD
+            ? "rgba(255, 224, 128, 0.55)"
+            : "rgba(110, 232, 255, 0.35)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // Completion golden shimmer wash
@@ -1761,14 +2844,39 @@
       const w = screenToWorld(e.clientX, e.clientY);
       state.pointerWorld = w;
 
-      const hit = hitTestFilter(w.x, w.y);
-      if (hit) {
-        state.dragTarget = hit;
-        const center = hit === "f1" ? F1_POS : F2_POS;
-        state.dragPrevAngle = Math.atan2(w.y - center.y, w.x - center.x) * RAD;
-        canvas.setPointerCapture(e.pointerId);
-        canvas.style.cursor = "grabbing";
-        return;
+      if (state.phase === 2) {
+        const hit2 = hitTestPhase2(w.x, w.y);
+        if (hit2 === "a1" || hit2 === "a2" || hit2 === "b1" || hit2 === "b2") {
+          state.dragTarget = hit2;
+          const center = hit2[0] === "a" ? P2_NODE_A : P2_NODE_B;
+          state.p2.activeNode = hit2[0].toUpperCase();
+          state.dragPrevAngle = Math.atan2(w.y - center.y, w.x - center.x) * RAD;
+          canvas.setPointerCapture(e.pointerId);
+          canvas.style.cursor = "grabbing";
+          syncHUD();
+          return;
+        }
+        if (hit2 === "coreA" || hit2 === "coreB") {
+          state.p2.activeNode = hit2 === "coreA" ? "A" : "B";
+          audio.playFilterClick(hit2 === "coreA" ? 0.92 : 1.08);
+          syncHUD();
+          return;
+        }
+        if (hit2 === "exit" && state.p2.irisOpen > 0.65) {
+          state.explorer.target = { x: P2_EXIT.x, y: P2_EXIT.y };
+          spawnSpark(P2_EXIT.x, P2_EXIT.y, "#6ee7b7", 8, 30);
+          return;
+        }
+      } else {
+        const hit = hitTestFilter(w.x, w.y);
+        if (hit) {
+          state.dragTarget = hit;
+          const center = hit === "f1" ? F1_POS : F2_POS;
+          state.dragPrevAngle = Math.atan2(w.y - center.y, w.x - center.x) * RAD;
+          canvas.setPointerCapture(e.pointerId);
+          canvas.style.cursor = "grabbing";
+          return;
+        }
       }
 
       // Clicking inside the pocketwatch sends the mechanical explorer walking there!
@@ -1776,16 +2884,25 @@
       if (r <= R_PLATE - 24) {
         const clampedR = Math.min(r, R_PLATE - 44);
         const a = Math.atan2(w.y, w.x);
-        state.explorer.target = {
-          x: Math.cos(a) * clampedR,
-          y: Math.sin(a) * clampedR,
-        };
+        const tx = Math.cos(a) * clampedR;
+        const ty = Math.sin(a) * clampedR;
+
+        if (state.phase === 2 && !state.p2.bridgeActive && ty < 84) {
+          state.p2.sealFlash = 1;
+          spawnSpark(clamp(tx, -34, 34), 86, "#ff768a", 7, 28);
+          state.explorer.target = { x: clamp(tx, -30, 30), y: 90 };
+          return;
+        }
+
+        state.explorer.target = { x: tx, y: ty };
         spawnSpark(state.explorer.target.x, state.explorer.target.y, "#f2cf84", 5, 22);
 
-        // If clicking directly on an illuminated stress line, also fire a Pulse Scan!
-        const optics = computeOptics();
-        if (optics.stressSignal >= 0.45 && distToStressCurve(w.x, w.y) < 32) {
-          triggerPulseScan();
+        // If clicking directly on an illuminated stress line in Phase I, also fire a Pulse Scan!
+        if (state.phase === 1) {
+          const optics = computeOptics();
+          if (optics.stressSignal >= 0.45 && distToStressCurve(w.x, w.y) < 32) {
+            triggerPulseScan();
+          }
         }
       }
     });
@@ -1795,24 +2912,48 @@
       state.pointerWorld = w;
 
       if (state.dragTarget) {
-        const center = state.dragTarget === "f1" ? F1_POS : F2_POS;
-        const curAngle = Math.atan2(w.y - center.y, w.x - center.x) * RAD;
-        let diff = curAngle - state.dragPrevAngle;
-        while (diff > 180) diff -= 360;
-        while (diff < -180) diff += 360;
-        state.dragPrevAngle = curAngle;
-        rotateFilterBy(state.dragTarget === "f1" ? 1 : 2, diff);
+        if (state.phase === 2) {
+          const center = state.dragTarget[0] === "a" ? P2_NODE_A : P2_NODE_B;
+          const curAngle = Math.atan2(w.y - center.y, w.x - center.x) * RAD;
+          let diff = curAngle - state.dragPrevAngle;
+          while (diff > 180) diff -= 360;
+          while (diff < -180) diff += 360;
+          state.dragPrevAngle = curAngle;
+          rotateNodeFilterBy(state.dragTarget, diff);
+        } else {
+          const center = state.dragTarget === "f1" ? F1_POS : F2_POS;
+          const curAngle = Math.atan2(w.y - center.y, w.x - center.x) * RAD;
+          let diff = curAngle - state.dragPrevAngle;
+          while (diff > 180) diff -= 360;
+          while (diff < -180) diff += 360;
+          state.dragPrevAngle = curAngle;
+          rotateFilterBy(state.dragTarget === "f1" ? 1 : 2, diff);
+        }
         return;
       }
 
-      const hit = hitTestFilter(w.x, w.y);
-      state.hoverTarget = hit;
-      if (hit) {
-        canvas.style.cursor = "grab";
-      } else if (Math.hypot(w.x, w.y) <= R_PLATE - 24) {
-        canvas.style.cursor = "pointer";
+      if (state.phase === 2) {
+        const hit2 = hitTestPhase2(w.x, w.y);
+        state.hoverTarget = hit2;
+        if (hit2 === "a1" || hit2 === "a2" || hit2 === "b1" || hit2 === "b2") {
+          canvas.style.cursor = "grab";
+        } else if (hit2 === "coreA" || hit2 === "coreB" || (hit2 === "exit" && state.p2.irisOpen > 0.65)) {
+          canvas.style.cursor = "pointer";
+        } else if (Math.hypot(w.x, w.y) <= R_PLATE - 24) {
+          canvas.style.cursor = "pointer";
+        } else {
+          canvas.style.cursor = "default";
+        }
       } else {
-        canvas.style.cursor = "default";
+        const hit = hitTestFilter(w.x, w.y);
+        state.hoverTarget = hit;
+        if (hit) {
+          canvas.style.cursor = "grab";
+        } else if (Math.hypot(w.x, w.y) <= R_PLATE - 24) {
+          canvas.style.cursor = "pointer";
+        } else {
+          canvas.style.cursor = "default";
+        }
       }
     });
 
@@ -1834,10 +2975,18 @@
       (e) => {
         audio.unlock();
         const w = screenToWorld(e.clientX, e.clientY);
+        const step = e.deltaY > 0 ? 4 : -4;
+        if (state.phase === 2) {
+          const hit2 = hitTestPhase2(w.x, w.y);
+          if (hit2 === "a1" || hit2 === "a2" || hit2 === "b1" || hit2 === "b2") {
+            e.preventDefault();
+            rotateNodeFilterBy(hit2, step);
+          }
+          return;
+        }
         const hit = hitTestFilter(w.x, w.y);
         if (!hit) return;
         e.preventDefault();
-        const step = e.deltaY > 0 ? 4 : -4;
         rotateFilterBy(hit === "f1" ? 1 : 2, step);
       },
       { passive: false }
@@ -1849,7 +2998,7 @@
         state.shiftHeld = true;
       }
       if (
-        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)
+        ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Tab"].includes(e.code)
       ) {
         e.preventDefault();
       }
@@ -1857,8 +3006,17 @@
 
       if (e.code === "Space" && !e.repeat) {
         triggerPulseScan();
+      } else if (e.code === "Tab" && !e.repeat && state.phase === 2) {
+        state.p2.activeNode = state.p2.activeNode === "A" ? "B" : "A";
+        audio.playFilterClick(state.p2.activeNode === "A" ? 0.92 : 1.08);
+        syncHUD();
       } else if (e.code === "KeyL" && !e.repeat) {
-        toggleLink();
+        if (state.phase === 2) {
+          if (state.p2.activeNode === "A") toggleNodeLink("A");
+          else toggleNodeLink("B");
+        } else {
+          toggleLink();
+        }
       } else if (e.code === "KeyR" && !e.repeat) {
         resetPhase();
       }
@@ -1876,7 +3034,11 @@
       state.shiftHeld = false;
     });
 
-    // HUD sliders & step buttons
+    // Phase switcher buttons
+    elBtnPhase1.addEventListener("click", () => setPhase(1));
+    elBtnPhase2.addEventListener("click", () => setPhase(2));
+
+    // Phase I HUD sliders & step buttons
     elSliderF1.addEventListener("input", (e) => {
       audio.unlock();
       setFilterAngle(1, Number(e.target.value), true);
@@ -1906,6 +3068,51 @@
 
     elBtnLink.addEventListener("click", toggleLink);
 
+    // Phase II Node controls
+    function toggleNodeLink(which) {
+      audio.unlock();
+      if (which === "A") {
+        state.p2.linkA = !state.p2.linkA;
+        audio.playFilterClick(state.p2.linkA ? 1.3 : 0.84);
+      } else {
+        state.p2.linkB = !state.p2.linkB;
+        audio.playFilterClick(state.p2.linkB ? 1.3 : 0.84);
+      }
+      syncHUD();
+    }
+
+    elBtnSelectA.addEventListener("click", () => {
+      audio.unlock();
+      state.p2.activeNode = "A";
+      audio.playFilterClick(0.92);
+      syncHUD();
+    });
+    elBtnSelectB.addEventListener("click", () => {
+      audio.unlock();
+      state.p2.activeNode = "B";
+      audio.playFilterClick(1.08);
+      syncHUD();
+    });
+    elBtnLinkA.addEventListener("click", () => toggleNodeLink("A"));
+    elBtnLinkB.addEventListener("click", () => toggleNodeLink("B"));
+
+    elSliderA1.addEventListener("input", (e) => {
+      audio.unlock();
+      setNodeFilter("a1", Number(e.target.value), true);
+    });
+    elSliderA2.addEventListener("input", (e) => {
+      audio.unlock();
+      setNodeFilter("a2", Number(e.target.value), true);
+    });
+    elSliderB1.addEventListener("input", (e) => {
+      audio.unlock();
+      setNodeFilter("b1", Number(e.target.value), true);
+    });
+    elSliderB2.addEventListener("input", (e) => {
+      audio.unlock();
+      setNodeFilter("b2", Number(e.target.value), true);
+    });
+
     elBtnAudio.addEventListener("click", () => {
       audio.unlock();
       const next = !audio.enabled;
@@ -1924,7 +3131,13 @@
       elCompleteModal.classList.add("hidden");
     });
 
-    elBtnReplay.addEventListener("click", resetPhase);
+    elBtnReplay.addEventListener("click", () => {
+      if (state.phase === 1) {
+        setPhase(2);
+      } else {
+        resetPhase();
+      }
+    });
   }
 
   // Boot

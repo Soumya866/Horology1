@@ -80,6 +80,46 @@ body {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 224, 155, 0.14);
 }
 
+.phase-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.phase-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 224, 155, 0.08);
+  border: 1px solid rgba(214, 173, 96, 0.28);
+}
+
+.phase-pill {
+  border: none;
+  background: transparent;
+  color: var(--ink-dim);
+  font-family: Georgia, serif;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.phase-pill:hover {
+  color: var(--ink);
+}
+
+.phase-pill.is-active {
+  background: linear-gradient(180deg, #e7ba61, #b88228);
+  color: #1c1205;
+  box-shadow: 0 0 8px rgba(255, 198, 96, 0.35);
+}
+
 .phase-tag {
   font-size: 10px;
   font-weight: 700;
@@ -174,6 +214,16 @@ body {
 }
 
 /* Bottom Instrument Deck */
+.hidden {
+  display: none !important;
+}
+
+.modal-backdrop.hidden {
+  display: flex !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .hud-bottom {
   position: fixed;
   left: 18px;
@@ -186,6 +236,218 @@ body {
   gap: 12px;
   pointer-events: none;
   z-index: 10;
+}
+
+.hud-phase-2 {
+  grid-template-columns: minmax(240px, 295px) minmax(250px, 330px) minmax(240px, 295px);
+}
+
+/* Phase II Node Control Cards */
+.node-card {
+  padding: 8px 12px 9px;
+  border-color: rgba(214, 173, 96, 0.3);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.node-card.is-selected {
+  border-color: rgba(242, 207, 132, 0.72);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 18px rgba(242, 198, 102, 0.16);
+}
+
+.node-card.is-aligned {
+  border-color: rgba(110, 231, 183, 0.78);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 22px rgba(110, 231, 183, 0.24);
+}
+
+.node-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.node-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.node-badge {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: Georgia, serif;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(242, 207, 132, 0.16);
+  border: 1px solid rgba(242, 207, 132, 0.55);
+  color: var(--brass-bright);
+  transition: all 0.2s ease;
+}
+
+.node-card.is-aligned .node-badge {
+  background: var(--emerald);
+  border-color: #c6ffe5;
+  color: #06281c;
+  box-shadow: 0 0 10px rgba(110, 231, 183, 0.7);
+}
+
+.node-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  color: var(--ink);
+}
+
+.node-title small {
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 10.5px;
+  color: var(--ink-dim);
+  margin-left: 3px;
+}
+
+.node-card.is-aligned .node-title small {
+  color: var(--emerald);
+}
+
+.node-delta {
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-dim);
+}
+
+.node-delta.is-good {
+  color: var(--cyan-glow);
+}
+
+.mini-link-btn {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 173, 96, 0.36);
+  background: rgba(255, 224, 155, 0.08);
+  color: var(--ink-dim);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mini-link-btn.is-active {
+  background: rgba(242, 196, 98, 0.24);
+  border-color: rgba(255, 212, 118, 0.85);
+  color: #ffe39b;
+}
+
+.dual-slider-row {
+  display: grid;
+  grid-template-columns: 22px 1fr 34px;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 5px;
+}
+
+.axis-tag {
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.tag-amber {
+  color: var(--amber-glow);
+}
+
+.tag-cyan {
+  color: var(--cyan-glow);
+}
+
+.axis-deg {
+  font-family: "Courier New", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+  color: var(--ink);
+}
+
+.slider-cyan::-webkit-slider-thumb {
+  background: radial-gradient(circle at 35% 30%, #e0f9ff, #38b6d9);
+  box-shadow: 0 0 8px rgba(99, 226, 255, 0.45);
+}
+
+.slider-cyan::-moz-range-thumb {
+  background: radial-gradient(circle at 35% 30%, #e0f9ff, #38b6d9);
+}
+
+.meter-sm {
+  height: 5px;
+  margin-top: 2px;
+}
+
+.gauge-p2 {
+  padding: 9px 12px;
+}
+
+.p2-status-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 7px;
+}
+
+.p2-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 173, 96, 0.22);
+  background: rgba(255, 224, 155, 0.05);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ink-dim);
+  transition: all 0.22s ease;
+}
+
+.p2-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(214, 173, 96, 0.35);
+  transition: all 0.22s ease;
+}
+
+.p2-chip.is-on {
+  border-color: rgba(110, 231, 183, 0.65);
+  background: rgba(110, 231, 183, 0.12);
+  color: #dcfff0;
+}
+
+.p2-chip.is-on .p2-chip-dot {
+  background: var(--emerald);
+  box-shadow: 0 0 9px rgba(110, 231, 183, 0.9);
+}
+
+.p2-chip.is-gold {
+  border-color: rgba(255, 214, 118, 0.78);
+  background: rgba(255, 206, 96, 0.15);
+  color: #fff2cb;
+}
+
+.p2-chip.is-gold .p2-chip-dot {
+  background: #ffe08a;
+  box-shadow: 0 0 10px rgba(255, 224, 138, 1);
 }
 
 .vernier-card,
@@ -579,7 +841,8 @@ kbd {
     padding: 7px 12px;
   }
 
-  .hud-bottom {
+  .hud-bottom,
+  .hud-phase-2 {
     left: 10px;
     right: 10px;
     bottom: 10px;

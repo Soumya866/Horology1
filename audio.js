@@ -156,7 +156,7 @@
       this.humOsc.frequency.setTargetAtTime(293.66 + norm * 146.83, now, 0.1);
     }
 
-    // Celebratory watchmaker chime chord when Phase I completes
+    // Celebratory watchmaker chime chord when Phase I or II completes
     playPhaseComplete() {
       if (!this.enabled || !this.ctx || this.ctx.state !== "running") return;
       const now = this.ctx.currentTime;
@@ -186,6 +186,49 @@
         over.start(t);
         osc.stop(t + 1.2);
         over.stop(t + 1.2);
+      });
+    }
+
+    // Crisp brass detent chime when a polariscope node aligns
+    playNodeLock(isSecond = false) {
+      if (!this.enabled || !this.ctx || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      const root = isSecond ? 659.25 : 523.25;
+      [root, root * 1.5].forEach((freq, idx) => {
+        const t = now + idx * 0.065;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.08, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.6);
+      });
+    }
+
+    // Harmonic surge when both nodes align, energizing the bridge & unlocking the exit iris
+    playBridgeActivate() {
+      if (!this.enabled || !this.ctx || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      const chord = [392.0, 493.88, 587.33, 783.99, 987.77];
+      chord.forEach((freq, idx) => {
+        const t = now + idx * 0.055;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = idx % 2 === 0 ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(freq * 0.96, t);
+        osc.frequency.exponentialRampToValueAtTime(freq, t + 0.14);
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.linearRampToValueAtTime(0.065, t + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(t);
+        osc.stop(t + 1.1);
       });
     }
   }
