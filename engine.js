@@ -754,11 +754,11 @@
 
     // Reserve gentle margin for top & bottom HUD bars and top winding crown
     const availW = viewW - 44;
-    const availH = viewH - 188;
-    const maxScale = Math.min(availW / 700, availH / 760);
-    scale = clamp(maxScale, 0.44, 1.32);
+    const availH = viewH - 178;
+    const maxScale = Math.min(availW / 650, availH / 710);
+    scale = clamp(maxScale, 0.44, 1.42);
     originX = viewW * 0.5;
-    originY = viewH * 0.5 + 10;
+    originY = viewH * 0.5 + 14;
   }
 
   function screenToWorld(sx, sy) {
@@ -2417,6 +2417,16 @@
       c.stroke();
     }
 
+    // Photoelastic rainbow shimmer blooming along the energized vertical bridge
+    if (ch > 0.08) {
+      c.save();
+      c.globalCompositeOperation = "screen";
+      c.globalAlpha = ch * 0.42;
+      c.rotate(Math.PI / 2);
+      c.drawImage(fringeCache, -110, -40, 220, 80);
+      c.restore();
+    }
+
     // Dual energized golden-cyan photoelastic stress rails!
     if (ch > 0.05) {
       c.save();
@@ -2526,26 +2536,56 @@
     c.fillStyle = pg;
     c.fillRect(-P2_EXIT.r, -P2_EXIT.r, P2_EXIT.r * 2, P2_EXIT.r * 2);
 
-    // Interlocking 8-blade brass iris shutter that spirals open smoothly!
+    // Interlocking 8-blade brass iris shutter that spirals cleanly from fully sealed to wide open!
     const blades = 8;
-    const pivotR = P2_EXIT.r - 4;
+    const pivotR = P2_EXIT.r - 2;
     for (let i = 0; i < blades; i++) {
       const a = (i / blades) * Math.PI * 2;
       c.save();
       c.rotate(a);
       c.translate(pivotR, 0);
-      c.rotate(lerp(0.18, 1.38, open));
+      // At open=0 blades pivot inward to completely seal the aperture; at open=1 they fold flush to the rim
+      c.rotate(lerp(0.0, 1.32, open));
       c.beginPath();
-      c.moveTo(0, -14);
-      c.lineTo(-pivotR * 1.15, -24);
-      c.lineTo(-pivotR * 1.15, 20);
-      c.lineTo(0, 14);
+      c.moveTo(4, -22);
+      c.lineTo(-pivotR * 1.18, -32);
+      c.lineTo(-pivotR * 1.24, 6);
+      c.lineTo(-pivotR * 0.55, 24);
+      c.lineTo(4, 18);
       c.closePath();
-      c.fillStyle = i % 2 === 0 ? "#4c3921" : "#3a2c1b";
+      const bgBlade = c.createLinearGradient(-pivotR, -18, 4, 18);
+      if (i % 2 === 0) {
+        bgBlade.addColorStop(0, "#5c4324");
+        bgBlade.addColorStop(1, "#2f2213");
+      } else {
+        bgBlade.addColorStop(0, "#4b371e");
+        bgBlade.addColorStop(1, "#241a0f");
+      }
+      c.fillStyle = bgBlade;
       c.fill();
-      c.strokeStyle = open > 0.5 ? "rgba(140, 255, 206, 0.45)" : "rgba(226, 186, 108, 0.42)";
-      c.lineWidth = 1.2;
+      c.strokeStyle = open > 0.5 ? "rgba(140, 255, 206, 0.42)" : "rgba(232, 194, 114, 0.46)";
+      c.lineWidth = 1.15;
       c.stroke();
+      c.restore();
+    }
+
+    // Subtle brass center lock medallion that fades away as the iris spirals open
+    if (open < 0.45) {
+      const lockAlpha = 1 - open / 0.45;
+      c.save();
+      c.globalAlpha = lockAlpha;
+      c.beginPath();
+      c.arc(0, 0, 11, 0, Math.PI * 2);
+      c.fillStyle = "#3a2915";
+      c.fill();
+      c.strokeStyle = "#d9ac56";
+      c.lineWidth = 1.6;
+      c.stroke();
+      c.beginPath();
+      c.arc(0, -1.5, 2.8, 0, Math.PI * 2);
+      c.fillStyle = "#171109";
+      c.fill();
+      c.fillRect(-1.5, 0.5, 3, 5.2);
       c.restore();
     }
     c.restore(); // end portal clip
@@ -2635,7 +2675,13 @@
     drawGear(ctx, -124, 128, 62, 26, -t * 0.22, "#c6923d", "#5e3e13", 6);
     drawGear(ctx, 42, 134, 52, 22, t * 0.26, "#dfb460", "#76511b", 5);
     drawGear(ctx, 148, 108, 36, 16, -t * 0.36, "#c28f39", "#5c3e12", 4);
-    drawBalanceWheel(ctx, 0, -142, 42, stepOsc);
+    if (state.phase === 1) {
+      drawBalanceWheel(ctx, 0, -142, 42, stepOsc);
+    } else {
+      // In Phase II, tuck two symmetrical delicate escapement balance wheels near the lower flanks
+      drawBalanceWheel(ctx, -182, 132, 24, stepOsc);
+      drawBalanceWheel(ctx, 182, 132, 24, -stepOsc);
+    }
 
     // Warm backlighting jewel aperture behind the transparent bridge
     const lampGrad = ctx.createRadialGradient(0, 0, 12, 0, 0, 185);

@@ -239,7 +239,7 @@ body {
 }
 
 .hud-phase-2 {
-  grid-template-columns: minmax(240px, 295px) minmax(250px, 330px) minmax(240px, 295px);
+  grid-template-columns: minmax(240px, 295px) minmax(290px, 378px) minmax(240px, 295px);
 }
 
 /* Phase II Node Control Cards */
